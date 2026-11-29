@@ -46,7 +46,7 @@ export function Barre({ valeur, couleur }) {
   return <div className="h-2 w-full rounded-full" style={{ background: C.piste }}><div className="h-2 rounded-full" style={{ width: `${Math.max(0, Math.min(100, valeur))}%`, background: couleur }} /></div>;
 }
 
-export function BoutonDemo({ children = "Lancer la démo", variante = "teal", className = "" }) {
+export function BoutonApp({ children = "Accéder à la plateforme", variante = "teal", className = "" }) {
   const styles = { teal: { background: C.teal, color: "#fff" }, ink: { background: C.ink, color: "#fff" }, blanc: { background: "#fff", color: C.ink } };
   return (
     <a href={APP_HREF} className={"inline-flex items-center gap-1.5 rounded-lg px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 " + className} style={styles[variante]}>

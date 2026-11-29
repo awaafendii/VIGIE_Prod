@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { C, LIENS } from "../theme.js";
-import { Logo, BoutonDemo } from "./ui.jsx";
+import { Logo, BoutonApp } from "./ui.jsx";
 
 export default function Navbar() {
   const [ouvert, setOuvert] = useState(false);
@@ -15,7 +15,7 @@ export default function Navbar() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <BoutonDemo className="hidden sm:inline-flex !px-4 !py-2" />
+          <BoutonApp className="hidden sm:inline-flex !px-4 !py-2">Se connecter</BoutonApp>
           <button onClick={() => setOuvert(!ouvert)} className="grid h-9 w-9 place-items-center rounded-md text-white lg:hidden" style={{ background: C.ink2 }} aria-expanded={ouvert} aria-label={ouvert ? "Fermer le menu" : "Ouvrir le menu"}>
             {ouvert ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -26,7 +26,7 @@ export default function Navbar() {
           {LIENS.map(([href, lbl]) => (
             <a key={href} href={href} onClick={() => setOuvert(false)} className="block rounded-md px-3 py-2.5 text-sm font-medium text-white hover:bg-white/5">{lbl}</a>
           ))}
-          <BoutonDemo className="mt-2 w-full justify-center sm:hidden" />
+          <BoutonApp className="mt-2 w-full justify-center sm:hidden">Se connecter</BoutonApp>
         </nav>
       )}
     </header>

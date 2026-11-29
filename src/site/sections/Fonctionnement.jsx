@@ -31,7 +31,7 @@ export default function Fonctionnement() {
         </div>
         <Reveal className="lg:sticky lg:top-24">
           <ApercuCorrespondance />
-          <Legende>Correspondance détectée automatiquement sur le fichier d'exemple · 27 lignes valides, 0 rejet</Legende>
+          <Legende>Correspondance des colonnes détectée automatiquement, quel que soit le format du fichier</Legende>
         </Reveal>
       </div>
     </Section>

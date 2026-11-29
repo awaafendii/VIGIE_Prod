@@ -12,7 +12,7 @@ const QUESTIONS = [
   ["Puis-je afficher les montants dans une autre devise ?", "Oui. Les données restent en FCFA, mais l'application peut les afficher en euro, dollar américain, livre sterling, franc suisse, dollar canadien ou yuan, ainsi qu'en franc guinéen, dalasi, ouguiya, escudo cap-verdien, naira, cedi, dirham, rand ou shilling kényan. Pratique pour alléger les gros chiffres. L'euro est à parité fixe (1 € = 655,957 FCFA) ; les autres taux sont indicatifs."],
   ["Comment mon institution peut-elle me prévenir ?", "Si vous partagez votre profil, votre institution peut vous envoyer une recommandation dès qu'un point de vigilance apparaît : ventes impayées, trésorerie qui s'amenuise, encaissements non enregistrés… Vous la retrouvez dans l'onglet Recommandations : cochez les actions faites, proposez un plan, demandez un rendez-vous ou apportez une précision."],
   ["VIGIE remplace-t-il le PAR ?", "Non, il le complète. Le PAR mesure les retards constatés ; l'alerte précoce de VIGIE signale les emprunteurs encore à jour dont la trésorerie se dégrade."],
-  ["Puis-je essayer sans mes propres données ?", "Oui. La démo propose un fichier d'exemple complet (ventes, dépenses et rapprochement) ainsi qu'un export sans rapprochement, pour voir les deux parcours."],
+  ["Comment obtient-on un accès à VIGIE ?", "L'accès est nominatif : les comptes et le rattachement à une organisation (PME ou institution) sont créés par l'administration VIGIE. Une fois connecté, vous importez votre propre fichier de gestion dans un espace sécurisé — vos données ne sont visibles que de vous, et d'un financeur uniquement si vous lui accordez le partage."],
 ];
 
 export default function FAQ() {

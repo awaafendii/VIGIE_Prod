@@ -1,7 +1,7 @@
 import { CheckCircle2, Link2, ShieldAlert, Store } from "lucide-react";
 import { C } from "../theme.js";
 import { PME, PORTEFEUILLE } from "../demo.js";
-import { Conteneur, BoutonDemo, Legende } from "../components/ui.jsx";
+import { Conteneur, BoutonApp, Legende } from "../components/ui.jsx";
 import { CadreApp, BlocTresorerie, BlocFlux, LigneWatchlist } from "../components/Apercus.jsx";
 
 const ATOUTS = ["N'importe quel fichier Excel ou CSV, analysé mois par mois", "Espèces et mobile money pris en compte", "Partage du profil sur consentement"];
@@ -23,7 +23,7 @@ export default function Hero() {
             VIGIE relie la trésorerie réelle des PME au portefeuille des institutions qui les financent. Les entrepreneurs pilotent leur cash&nbsp;; les financeurs repèrent les emprunteurs qui se dégradent alors qu'ils sont encore à jour.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <BoutonDemo />
+            <BoutonApp />
             <a href="#fonctionnement" className="inline-flex items-center rounded-lg border px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/5" style={{ borderColor: "#2B405A" }}>Comment ça marche</a>
           </div>
           <ul className="mt-10 space-y-2.5">
@@ -48,7 +48,7 @@ export default function Hero() {
               {PORTEFEUILLE.watchlist.slice(0, 2).map((e) => <LigneWatchlist key={e.nom} e={e} />)}
             </div>
           </div>
-          <Legende clair>Aperçu de l'application · données de démonstration</Legende>
+          <Legende clair>Aperçu de l'application · illustration</Legende>
         </div>
       </Conteneur>
     </section>
