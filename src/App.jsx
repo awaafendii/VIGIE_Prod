@@ -464,9 +464,8 @@ export default function App({ session } = {}) {
             {(espace === "pme" ? logoPME : logoInst)
               ? <img src={espace === "pme" ? logoPME : logoInst} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain" />
               : <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: C.teal }}>{espace === "pme" ? <Store size={18} /> : <Landmark size={18} />}</div>}
-            <div><div className="text-[15px] font-bold leading-tight">{espace === "pme" ? (importe ? nomFocus : ((branding.pme.nom || "").trim() || "Espace PME")) : (instReel ? orgINST.nom : compteReel ? "Espace institution" : instNom)}</div>
+            <div><div className="text-[15px] font-bold leading-tight">{espace === "pme" ? (importe ? nomFocus : ((branding.pme.nom || "").trim() || "Espace PME")) : (instReel ? orgINST.nom : "Espace institution")}</div>
               <div className="text-[11px]" style={{ color: "#9AA7B8" }}>{espace === "pme" ? "Trésorerie & financement" : "VIGIE — risque de portefeuille"}</div></div>
-            {espace === "inst" && !compteReel && (<select value={instActive} onChange={(e) => { setInstActive(e.target.value); setSel(null); }} className="ml-1 rounded-md px-2 py-1 text-xs font-semibold text-white outline-none" style={{ background: "#1C2E44" }}>{INSTITUTIONS.map((i) => <option key={i.id} value={i.id} style={{ color: C.ink }}>{i.nom}</option>)}</select>)}
           </div>
           <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => setVueReglages((v) => !v)} aria-pressed={vueReglages} aria-label="Réglages" title="Réglages : nom, logo, saisons de baisse" className="grid h-8 w-8 place-items-center rounded-lg" style={{ background: vueReglages ? "#fff" : "#1C2E44" }}><Settings size={15} style={{ color: vueReglages ? C.ink : "#9AA7B8" }} /></button>
@@ -487,29 +486,24 @@ export default function App({ session } = {}) {
           </label>
           <div className="flex rounded-lg p-1" style={{ background: "#1C2E44" }}>
             {[["pme", "Espace PME", Store], ["inst", "Espace Institution", Landmark]].map(([id, lbl, Ic]) => (
-              <button key={id} onClick={() => { setEspace(id); setSel(null); setVueReglages(false); }} className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold" style={{ background: espace === id ? "#fff" : "transparent", color: espace === id ? C.ink : "#9AA7B8" }}><Ic size={14} /><span className="hidden sm:inline">{lbl}</span></button>
+              <button key={id} onClick={() => { setEspace(id); setVueReglages(false); }} className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold" style={{ background: espace === id ? "#fff" : "transparent", color: espace === id ? C.ink : "#9AA7B8" }}><Ic size={14} /><span className="hidden sm:inline">{lbl}</span></button>
             ))}
           </div>
           </div>
         </div>
       </header>
 
-      {!selE && !(espace === "inst" && compteReel) && (
+      {espace === "pme" && (
         <nav className="sticky top-0 z-10 border-b bg-white/90 backdrop-blur" style={{ borderColor: C.hairline }}>
           <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 sm:px-8">
-            {(espace === "pme"
-              ? [["import", "Import", UploadCloud], ["tresorerie", "Ma trésorerie", HeartPulse], ["analyse", "Analyse", Activity], ["rapprochement", "Rapprochement", GitCompareArrows], ["anomalies", "Anomalies", Search], ["financement", "Mon financement", ShieldCheck], ["recommandations", "Recommandations", Bell], ...(compteReel && orgPME ? [["partages", "Partages", Link2], ["connecteurs", "Connecteurs", Smartphone]] : [])]
-              : [["board", "Portefeuille", Layers], ["valider", "À valider", BadgeCheck], ["watch", "Alerte précoce", ShieldAlert], ["liste", "Emprunteurs", Building2], ["suivi", "Suivi", Send]]
-            ).map(([id, lbl, Ic]) => { const actif = (espace === "pme" ? pmeVue : instVue) === id; return (
-              <button key={id} onClick={() => { setVueReglages(false); espace === "pme" ? setPmeVue(id) : setInstVue(id); }} className="flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-medium" style={{ color: actif && !vueReglages ? C.ink : C.muted, borderBottom: `2px solid ${actif && !vueReglages ? C.teal : "transparent"}` }}>
+            {[["import", "Import", UploadCloud], ["tresorerie", "Ma trésorerie", HeartPulse], ["analyse", "Analyse", Activity], ["rapprochement", "Rapprochement", GitCompareArrows], ["anomalies", "Anomalies", Search], ["financement", "Mon financement", ShieldCheck], ["recommandations", "Recommandations", Bell], ...(orgPME ? [["partages", "Partages", Link2], ["connecteurs", "Connecteurs", Smartphone]] : [])]
+            .map(([id, lbl, Ic]) => { const actif = pmeVue === id; return (
+              <button key={id} onClick={() => { setVueReglages(false); setPmeVue(id); }} className="flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-medium" style={{ color: actif && !vueReglages ? C.ink : C.muted, borderBottom: `2px solid ${actif && !vueReglages ? C.teal : "transparent"}` }}>
                 <Ic size={16} /> {lbl}
-                {id === "watch" && agg.watchlist.length > 0 && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: C.rouge }}>{agg.watchlist.length}</span>}
                 {id === "import" && importe && <CheckCircle2 size={13} style={{ color: C.vert }} />}
-                {id === "valider" && candidats.length > 0 && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: C.ambre }}>{candidats.length}</span>}
                 {id === "analyse" && importe && resultat.diag.niveau !== "Sain" && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: resultat.diag.niveau === "Alerte précoce" ? C.rouge : C.ambre }}>!</span>}
                 {id === "anomalies" && importe && resultat.anomalies.total > 0 && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: resultat.anomalies.graves > 0 ? C.rouge : C.ambre }}>{resultat.anomalies.total}</span>}
                 {id === "recommandations" && nonLues > 0 && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: C.rouge }}>{nonLues}</span>}
-                {id === "suivi" && reponsesAttente > 0 && <span className="rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: C.ambre }}>{reponsesAttente}</span>}
               </button>); })}
           </div>
         </nav>
@@ -535,13 +529,7 @@ export default function App({ session } = {}) {
               : pmeVue === "recommandations" ? (importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
                 : (importe ? <Financement profil={profil} histo={vedette.histo} goVue={setPmeVue} institutions={INSTITUTIONS} partages={partages} setPartages={setPartages} valides={valides} /> : <PromptImport goImport={() => setPmeVue("import")} />)
         ) : instReel ? <EspaceInstitutionReel org={orgINST} />
-          : compteReel ? <InstitutionVide onPME={() => setEspace("pme")} />
-          : selE ? <Fiche e={selE} partageActive={!selE.isFocus || partageActive} estCandidat={selE.isFocus && candidats.length > 0} onValider={() => { validerPME(0); setSel(null); setInstVue("liste"); }} onEcarter={() => { ecarterPME(0); setSel(null); }} onBack={() => setSel(null)} inst={inst} modeles={modelesInst} notifs={notifsInst.filter((n) => n.empId === selE.id)} onEnvoyer={(c) => envoyerNotif(selE, c)} />
-          : instVue === "board" ? <Board agg={agg} setVue={setInstVue} onOpen={setSel} candidatsCount={candidats.length} instNom={instNom} notifsParEmp={notifsParEmp} />
-            : instVue === "valider" ? <AValider candidats={candidats} onOpen={setSel} onValider={(id) => validerPME(id)} onEcarter={(id) => ecarterPME(id)} instNom={instNom} />
-            : instVue === "watch" ? <Watch agg={agg} onOpen={setSel} notifsParEmp={notifsParEmp} instNom={instNom} />
-            : instVue === "suivi" ? <Suivi notifs={notifsInst} instNom={instNom} modeles={modelesInst} modelesPerso={modeles[instActive] || {}} setModele={setModele} resetModele={resetModele} onCloturer={cloturerNotif} onOpen={setSel} setVue={setInstVue} />
-              : <Liste portefeuille={portefeuille} onOpen={setSel} agg={agg} instNom={instNom} />}
+          : <InstitutionVide onPME={() => setEspace("pme")} />}
       </main>
 
       {persistEtat && <PersistBadge etat={persistEtat} />}
