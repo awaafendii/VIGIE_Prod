@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef, createContext, useContext } from "react";
 import { lireClasseur, rolesAuto, autoMap, CHAMPS_ROLE, manquants, extraireFeuille, analyserMois, diagnostiquer, libelleMois, finDuMois, nomDepuisFichier, parseMontant, SEUIL_ALERTE, CHUTE_ALERTE, CHUTE_PIC, situerDansLeTemps, decalerDates, debutJour, ajouterJoursA, ecartJours, relatif, SEUILS_FRAICHEUR, prevoirTresorerie, saisonDuMois, detecterAnomalies } from "./analyse.js";
-import { exporterAnalysePME, exporterPortefeuille } from "./export.js";
+import { exporterAnalysePME } from "./export.js";
 import { usePersistant, ORG_DEFAUT, redimensionnerImage, MOIS_NOMS, SAISONS_PRESETS, saisonVide, FOURNISSEURS, trouverFournisseur } from "./reglages.js";
 import { listerConnexions, demarrerConnexion, recupererReleve, deconnecterSource, lireRetourOAuth, messageErreur, ErreurBanque } from "./banque.js";
 import { empreinteFichier, enregistrerImport, lireTransactions } from "./finance.js";
@@ -92,7 +92,6 @@ const C = { ink: "#0E1B2C", canvas: "#F5F6F4", vert: "#047857", teal: "#0F766E",
 const STATUTS = { Sain: { c: C.vert, bg: "#ECFDF5", bd: "#A7F3D0" }, Arriérés: { c: C.or, bg: "#FEFCE8", bd: "#FDE68A" }, PAR30: { c: C.ambre, bg: "#FFFBEB", bd: "#FDE68A" }, PAR90: { c: C.rouge, bg: "#FEF2F2", bd: "#FECACA" }, Douteux: { c: C.rougeF, bg: "#FEF2F2", bd: "#FCA5A5" } };
 const CANAUX = { "Virement": { c: "#0E1B2C", icone: Landmark }, "Espèces": { c: C.or, icone: Banknote }, "Orange Money": { c: "#F16E00", icone: Smartphone }, "Wave": { c: "#1DC8FF", icone: Smartphone }, "Prélèvement": { c: C.teal, icone: RefreshCw }, "Autre": { c: C.muted, icone: CircleDollarSign } };
 const INSTITUTIONS = [{ id: "cayor", nom: "Cayor Crédit", conseiller: "Fatou Sarr" }, { id: "jappoo", nom: "Jappoo Microfinance", conseiller: "Ibrahima Ba" }, { id: "ndiambour", nom: "Ndiambour Capital", conseiller: "Mariama Cissé" }];
-const SEEDS = { cayor: 20261121, jappoo: 55012, ndiambour: 88133 };
 
 /* ---------- lecture, extraction, profil et analyse mensuelle : voir src/analyse.js ---------- */
 
@@ -119,45 +118,12 @@ function rapprocher(E, releve) {
   return { paires, releveOrphelins, comptaOrphelins, montantNonEnreg, taux, nbCompta: compta.length, nbReleve: rel.length };
 }
 
-/* ---------- portefeuille VIGIE ---------- */
-const SECT = ["Commerce & distribution", "Agro-alimentaire", "Transport & logistique", "Import-export", "Services", "BTP", "Artisanat"];
-const REG = ["Dakar", "Thiès", "Saint-Louis", "Ziguinchor", "Kaolack", "Touba", "Mbour"];
-const PRE = ["Ets", "Sarl", "Groupe", "GIE", "Ste"];
-const ROOT = ["Teranga", "Jàmm", "Ndakaaru", "Bamtaare", "Diarama", "Liggéey", "Naatangué", "Lompoul", "Baol", "Saloum", "Walo", "Djolof", "Casamance", "Gorée", "Thiossane", "Kaay", "Ndeyssane", "Sunu", "Dalal", "Niokolo"];
-const ACT = ["Négoce", "Trading", "Logistique", "Agro", "Services", "Distribution", "Commerce", "Bâtiment", "Import", "Transit"];
-function genererPortefeuille(seed) {
-  const r = rng(seed); const arr = [];
-  for (let i = 1; i < 48; i++) {
-    const nom = `${PRE[Math.floor(r() * PRE.length)]} ${ROOT[Math.floor(r() * ROOT.length)]} ${ACT[Math.floor(r() * ACT.length)]}`;
-    const secteur = SECT[Math.floor(r() * SECT.length)], region = REG[Math.floor(r() * REG.length)];
-    const ead = Math.round((2 + Math.pow(r(), 2.3) * 118) * 1e5 / 5e4) * 5e4, taux = 0.09 + r() * 0.09, anciennete = 2 + Math.floor(r() * 46);
-    let score = Math.round(38 + r() * 52); const chute = r() < 0.36; const scoreDelta = chute ? -(11 + Math.round(r() * 17)) : Math.round(-4 + r() * 9);
-    const risk = (100 - score) / 100, u = r(); let dpd = 0;
-    if (u < risk * 0.75) { const sv = r(); if (sv < 0.22) dpd = 121 + Math.floor(r() * 160); else if (sv < 0.55) dpd = 31 + Math.floor(r() * 90); else dpd = 1 + Math.floor(r() * 30); }
-    let statut = "Sain"; if (dpd > 180) statut = "Douteux"; else if (dpd > 90) statut = "PAR90"; else if (dpd > 30) statut = "PAR30"; else if (dpd > 0) statut = "Arriérés";
-    const ap = dpd === 0 && scoreDelta <= -11 && score < 66; const js = ap ? Math.max(12, Math.round(60 + scoreDelta * 2 + (score - 45))) : null;
-    const pd = Math.max(0.02, Math.min(0.6, 0.02 + risk * 0.42 + (dpd > 30 ? 0.15 : 0)));
-    arr.push({ id: i, nom, secteur, region, ead, taux, anciennete, score, scoreDelta, dpd, statut, alertePrecoce: ap, joursAvantStress: js, alerteAge: ap ? 1 + Math.floor(rng(7000 + i)() * 20) : null, pd, lgd: 0.45, ecl: ead * pd * 0.45 });
-  }
-  return arr;
-}
 // la PME importée, construite en emprunteur-vedette à partir de l'analyse mensuelle de son fichier
 function construireVedette({ mois, diag }, nomFocus, releve, temps) {
   const der = diag.dernier, sc = der.score;
   const pd = Math.max(0.02, Math.min(0.6, 0.02 + (100 - sc) / 100 * 0.42));
   const alerte = der.etat === "Alerte précoce";
   return { id: 0, isFocus: true, nom: nomFocus, secteur: "Commerce & distribution", region: "Dakar", ead: 2800000, taux: 0.14, anciennete: 19, score: sc, scoreDelta: der.delta ?? 0, dpd: 0, statut: "Sain", alertePrecoce: alerte, joursAvantStress: alerte ? temps.joursAvantTension : null, dateTension: temps.dateTension, alerteDepuis: alerte ? temps.debutEtat : null, donneesDu: temps.dateDonnees, joursDepuisDonnees: temps.joursDepuis, pd, lgd: 0.45, ecl: 2800000 * pd * 0.45, profil: der.profil, signaux: der.signaux, histo: mois.map((m) => ({ mois: libelleMois(m.cle), score: m.score })), rappro: releve ? { nonEnregistre: releve.montantNonEnreg, nb: releve.releveOrphelins.length } : null };
-}
-function agreger(pf) {
-  const enc = pf.reduce((a, e) => a + e.ead, 0); const exp = (f) => pf.filter(f).reduce((a, e) => a + e.ead, 0);
-  const watchlist = pf.filter((e) => e.alertePrecoce).sort((a, b) => (b.ead * -b.scoreDelta) - (a.ead * -a.scoreDelta));
-  return {
-    encoursTotal: enc, par30: exp((e) => e.dpd > 30) / enc, par90: exp((e) => e.dpd > 90) / enc,
-    eclTotal: pf.reduce((a, e) => a + e.ecl, 0), coutRisque: pf.reduce((a, e) => a + e.ecl, 0) / enc,
-    watchlist, expoAlerte: watchlist.reduce((a, e) => a + e.ead, 0),
-    parSecteur: SECT.map((s) => ({ nom: s.split(" ")[0], encours: exp((e) => e.secteur === s) })).sort((a, b) => b.encours - a.encours),
-    parStatut: Object.keys(STATUTS).map((s) => ({ statut: s, encours: exp((e) => e.statut === s), nb: pf.filter((e) => e.statut === s).length })),
-  };
 }
 
 /* ============================================================ COMPOSANTS ============================================================ */
@@ -180,12 +146,9 @@ export default function App({ session } = {}) {
     return !aPME && aINST ? "inst" : "pme";
   });
   const [pmeVue, setPmeVue] = useState("import");
-  const [instVue, setInstVue] = useState("board");
-  const [sel, setSel] = useState(null);
   const [instActive, setInstActive] = useState("cayor");
   const [partages, setPartages] = useState(["cayor", "ndiambour"]);
   const [valides, setValides] = useState({});
-  const [rejetes, setRejetes] = useState({});
   const [source, setSource] = useState(null);
   const [roles, setRoles] = useState({}); // rôle de chaque feuille : ventes, dépenses, journal ou ignorer
   const [maps, setMaps] = useState({}); // correspondance des colonnes, par feuille
@@ -286,17 +249,6 @@ export default function App({ session } = {}) {
   const logoInst = ((branding.inst[instActive] || {}).logo || "").trim();
   const temps = useMemo(() => (resultat?.diag ? situerDansLeTemps(resultat.mois, resultat.diag, aujourdhui) : null), [resultat, aujourdhui]);
   const vedette = useMemo(() => (resultat?.diag ? construireVedette(resultat, nomFocus, releveAjoute, temps) : null), [resultat, nomFocus, releveAjoute, temps]);
-  // portefeuille simulé : alertes et tensions datées à partir d'aujourd'hui
-  const book = useMemo(() => genererPortefeuille(SEEDS[instActive]).map((e) => ({ ...e, alerteDepuis: e.alerteAge ? ajouterJoursA(aujourdhui, -e.alerteAge) : null, dateTension: e.joursAvantStress != null ? ajouterJoursA(aujourdhui, e.joursAvantStress) : null })), [instActive, aujourdhui]);
-  const partageActive = !!vedette && partages.includes(instActive);
-  const vedetteValidee = (valides[instActive] || []).includes(0);
-  const estEcarte = (rejetes[instActive] || []).includes(0);
-  const candidats = partageActive && !vedetteValidee && !estEcarte ? [vedette] : [];
-  const portefeuille = useMemo(() => (partageActive && vedetteValidee ? [vedette, ...book] : book), [partageActive, vedetteValidee, vedette, book]);
-  const agg = useMemo(() => agreger(portefeuille), [portefeuille]);
-  const selE = sel != null ? (vedette && vedette.id === sel ? vedette : book.find((e) => e.id === sel)) : null;
-  const validerPME = (id) => setValides((v) => ({ ...v, [instActive]: [...(v[instActive] || []), id] }));
-  const ecarterPME = (id) => setRejetes((v) => ({ ...v, [instActive]: [...(v[instActive] || []), id] }));
 
   const importe = impEtape >= 3 && !!profil;
   // Aperçu pédagogique du rapprochement à partir d'un relevé d'exemple reconstitué
@@ -441,7 +393,6 @@ export default function App({ session } = {}) {
   const modelesInst = useMemo(() => ({ ...MODELES_DEFAUT, ...(modeles[instActive] || {}) }), [modeles, instActive]);
   const notifsInst = useMemo(() => notifs.filter((n) => n.inst === instActive), [notifs, instActive]);
   const notifsPME = useMemo(() => notifs.filter((n) => n.empId === 0), [notifs]);
-  const notifsParEmp = useMemo(() => { const m = {}; notifsInst.forEach((n) => { if (!m[n.empId]) m[n.empId] = n; }); return m; }, [notifsInst]);
   const nonLues = notifsPME.filter((n) => n.statut === "Envoyée").length;
   const reponsesAttente = notifsInst.filter((n) => n.statut === "Réponse reçue").length;
   const majNotif = (id, f) => setNotifs((ns) => ns.map((n) => (n.id === id ? f(n) : n)));
@@ -563,8 +514,7 @@ function PromptImport({ goImport }) { return <Vide icone={UploadCloud} titre="Im
    ------------------------------------------------------------
    Aucune donnée n'est inventée : l'institution ne voit que les PME
    l'ayant explicitement autorisée, et uniquement ce que l'évaluation
-   officielle expose (score, état, période, instantané). Le portefeuille
-   fictif (genererPortefeuille) reste cantonné à la démonstration.
+   officielle expose (score, état, période, instantané).
    ============================================================ */
 const fmtMontantFCFA = (n) => (n == null ? "—" : `${new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0))} FCFA`);
 const ETAT_STYLE = {
@@ -1708,177 +1658,6 @@ function Financement({ profil: p, histo, goVue, institutions, partages, setParta
   );
 }
 
-/* ============================================================ INSTITUTION : VIGIE ============================================================ */
-function Board({ agg, setVue, onOpen, candidatsCount, instNom, notifsParEmp }) {
-  const { montant, court } = useMontants();
-  return (
-    <div className="space-y-5">
-      <div className="rounded-2xl p-6 sm:p-8" style={{ background: "#FEF2F2", border: "1px solid #FECACA" }}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl"><div className="flex items-center gap-2 text-sm font-semibold" style={{ color: C.rouge }}><ShieldAlert size={18} /> Alerte précoce</div>
-            <h1 className="mt-3 font-serif text-2xl font-semibold leading-snug sm:text-3xl">{agg.watchlist.length} emprunteurs à jour, mais en dégradation.</h1>
-            <p className="mt-2 text-sm" style={{ color: C.muted }}>Ils représentent <span className="font-semibold" style={{ color: C.rouge }}>{montant(agg.expoAlerte)}</span> d'exposition invisible au PAR. Leurs signaux de trésorerie se détériorent — la fenêtre pour agir avant l'impayé.</p>
-            <button onClick={() => setVue("watch")} className="mt-4 inline-flex items-center gap-1 rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: C.ink }}>Voir la watchlist <ChevronRight size={15} /></button></div>
-          <div className="text-right"><div className="text-[11px]" style={{ color: C.muted }}>Exposition sous alerte</div><div className="font-serif text-3xl font-semibold tabular-nums" style={{ color: C.rouge }}>{court(agg.expoAlerte)}</div><div className="mt-1 text-[11px]" style={{ color: C.muted }}>{pct(agg.expoAlerte / agg.encoursTotal)} de l'encours</div></div>
-        </div>
-      </div>
-      {candidatsCount > 0 && (<button onClick={() => setVue("valider")} className="flex w-full items-center gap-2 rounded-lg p-3 text-left text-xs" style={{ background: "#FFFBEB", color: C.ambre, border: "1px solid #FDE68A" }}><BadgeCheck size={14} /> {candidatsCount} PME a partagé son profil avec {instNom} et attend votre validation — cliquez pour l'examiner.</button>)}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[["Encours brut", court(agg.encoursTotal), C.ink], ["PAR 30", pct(agg.par30), C.ambre], ["PAR 90", pct(agg.par90), C.rouge], ["Coût du risque", pct(agg.coutRisque), C.or]].map(([l, v, c], i) => (
-          <Carte key={i} className="p-4"><div className="text-[11px] font-medium" style={{ color: C.muted }}>{l}</div><div className="mt-1 font-serif text-2xl font-semibold tabular-nums" style={{ color: c }}>{v}</div></Carte>))}
-      </div>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Carte className="p-5"><div className="mb-3 text-sm font-semibold">Encours par secteur</div>
-          <ResponsiveContainer width="100%" height={210}><BarChart data={agg.parSecteur} layout="vertical" margin={{ left: 8, right: 16 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" horizontal={false} /><XAxis type="number" tickFormatter={court} tick={{ fontSize: 10, fill: C.muted }} axisLine={false} tickLine={false} /><YAxis type="category" dataKey="nom" width={78} tick={{ fontSize: 11, fill: C.ink }} axisLine={false} tickLine={false} />
-            <Tooltip formatter={(v) => montant(v)} cursor={{ fill: "#F5F6F4" }} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} /><Bar dataKey="encours" radius={[0, 4, 4, 0]} fill={C.teal} /></BarChart></ResponsiveContainer></Carte>
-        <Carte className="p-5"><div className="mb-3 text-sm font-semibold">Encours par statut de risque</div>
-          <ResponsiveContainer width="100%" height={210}><BarChart data={agg.parStatut} margin={{ left: 4, right: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" vertical={false} /><XAxis dataKey="statut" tick={{ fontSize: 11, fill: C.ink }} axisLine={false} tickLine={false} /><YAxis tickFormatter={court} tick={{ fontSize: 10, fill: C.muted }} width={60} axisLine={false} tickLine={false} />
-            <Tooltip formatter={(v, n, p) => [montant(v), `${p.payload.nb} emprunteurs`]} cursor={{ fill: "#F5F6F4" }} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} /><Bar dataKey="encours" radius={[4, 4, 0, 0]}>{agg.parStatut.map((d, i) => <Cell key={i} fill={STATUTS[d.statut].c} />)}</Bar></BarChart></ResponsiveContainer></Carte>
-      </div>
-      <Carte><div className="flex items-center justify-between border-b px-5 py-3" style={{ borderColor: C.hairline }}><div className="text-sm font-semibold">Watchlist — priorités</div><button onClick={() => setVue("watch")} className="text-xs font-medium" style={{ color: C.teal }}>Tout voir →</button></div>
-        <div className="divide-y" style={{ borderColor: C.hairline }}>{agg.watchlist.slice(0, 4).map((e) => <LigneWL key={e.id} e={e} onOpen={onOpen} notif={notifsParEmp[e.id]} />)}</div></Carte>
-    </div>
-  );
-}
-function LigneWL({ e, onOpen, notif }) {
-  const { court } = useMontants();
-  return (
-    <button onClick={() => onOpen(e.id)} className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm hover:bg-[#FAFBFA]">
-      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg font-serif text-sm font-bold" style={{ background: "#F0F5F4", color: C.teal }}>{e.score}</div>
-      <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="truncate font-medium">{e.nom}</span>{e.isFocus && <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#F0F5F4", color: C.teal }}><Link2 size={10} /> partagé</span>}{notif && <EtatChip etat={notif.statut} icone />}</div><div className="text-[11px]" style={{ color: C.muted }}>{e.secteur} · {e.region}{e.alerteDepuis && ` · alerte depuis le ${dateCourte(e.alerteDepuis)}`}</div></div>
-      <div className="hidden text-right sm:block"><div className="text-[11px]" style={{ color: C.muted }}>tension</div><div className="text-sm font-semibold" style={{ color: C.rouge }}>{e.joursAvantStress == null ? "—" : e.joursAvantStress < 0 ? "dépassée" : `J+${e.joursAvantStress}`}</div>{e.dateTension && <div className="text-[10px]" style={{ color: C.muted }}>{dateCourte(e.dateTension)}</div>}</div>
-      <div className="hidden sm:block"><Trend delta={e.scoreDelta} /></div>
-      <div className="text-right"><div className="font-semibold tabular-nums">{court(e.ead)}</div><div className="text-[11px]" style={{ color: C.muted }}>encours</div></div><ChevronRight size={16} style={{ color: C.muted }} />
-    </button>
-  );
-}
-function Watch({ agg, onOpen, notifsParEmp, instNom }) {
-  const { aujourdhui } = useAujourdhui();
-  const { court } = useMontants();
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-lg font-semibold">Alerte précoce</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>Emprunteurs à jour — invisibles au PAR — dont les signaux de trésorerie se dégradent. Classés par sévérité × exposition. Situation au {dateLongueAn(aujourdhui)} : délais de tension comptés à partir d'aujourd'hui. Ouvrez un emprunteur pour lui envoyer une recommandation.</p></div>
-        {agg.watchlist.length > 0 && <button onClick={() => exporterPortefeuille(agg.watchlist, agg, instNom, "xlsx")} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-semibold" style={{ borderColor: C.hairline, color: C.ink }}><FileDown size={14} style={{ color: C.teal }} /> Exporter</button>}
-      </div>
-      <div className="grid grid-cols-3 gap-4">{[["Signalés", agg.watchlist.length, C.rouge], ["Exposition", court(agg.expoAlerte), C.ambre], ["Part encours", pct(agg.expoAlerte / agg.encoursTotal), C.or]].map(([l, v, c], i) => (<Carte key={i} className="p-4"><div className="text-[11px] font-medium" style={{ color: C.muted }}>{l}</div><div className="mt-1 font-serif text-2xl font-semibold tabular-nums" style={{ color: c }}>{v}</div></Carte>))}</div>
-      <Carte><div className="divide-y" style={{ borderColor: C.hairline }}>{agg.watchlist.map((e) => <LigneWL key={e.id} e={e} onOpen={onOpen} notif={notifsParEmp[e.id]} />)}</div></Carte>
-    </div>
-  );
-}
-function Liste({ portefeuille, onOpen, agg, instNom }) {
-  const { court } = useMontants();
-  const [q, setQ] = useState(""); const [tri, setTri] = useState("ead");
-  const arr = useMemo(() => { let a = portefeuille.filter((e) => e.nom.toLowerCase().includes(q.toLowerCase()) || e.secteur.toLowerCase().includes(q.toLowerCase())); return [...a].sort((x, y) => tri === "ead" ? y.ead - x.ead : tri === "score" ? x.score - y.score : y.dpd - x.dpd); }, [portefeuille, q, tri]);
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Portefeuille — {portefeuille.length} emprunteurs</h2>
-        <div className="flex items-center gap-2"><div className="flex items-center gap-2 rounded-lg border bg-white px-2.5 py-1.5" style={{ borderColor: C.hairline }}><Search size={14} style={{ color: C.muted }} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className="w-32 bg-transparent text-sm outline-none sm:w-44" /></div>
-          <select value={tri} onChange={(e) => setTri(e.target.value)} className="rounded-lg border bg-white px-2.5 py-1.5 text-sm outline-none" style={{ borderColor: C.hairline }}><option value="ead">Encours ↓</option><option value="score">Score ↑</option><option value="dpd">Retard ↓</option></select>
-          {agg && <><button onClick={() => exporterPortefeuille(portefeuille, agg, instNom, "xlsx")} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-sm font-semibold" style={{ borderColor: C.hairline, color: C.ink }} title="Exporter le portefeuille en Excel"><FileDown size={14} style={{ color: C.teal }} /><span className="hidden sm:inline">Excel</span></button>
-          <button onClick={() => exporterPortefeuille(portefeuille, agg, instNom, "csv")} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-sm font-semibold" style={{ borderColor: C.hairline, color: C.ink }} title="Exporter en CSV"><Download size={14} style={{ color: C.teal }} /><span className="hidden sm:inline">CSV</span></button></>}</div></div>
-      <Carte>
-        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-b px-5 py-2.5 text-[11px] font-semibold sm:grid-cols-[1fr_auto_auto_auto_auto]" style={{ borderColor: C.hairline, color: C.muted }}><div>Emprunteur</div><div className="hidden text-right sm:block">Statut</div><div className="hidden text-right sm:block">Retard</div><div className="text-right">Score</div><div className="text-right">Encours</div></div>
-        <div className="divide-y" style={{ borderColor: C.hairline }}>{arr.map((e) => (
-          <button key={e.id} onClick={() => onOpen(e.id)} className="grid w-full grid-cols-[1fr_auto_auto] items-center gap-3 px-5 py-3 text-left text-sm hover:bg-[#FAFBFA] sm:grid-cols-[1fr_auto_auto_auto_auto]">
-            <div className="flex min-w-0 items-center gap-2">{e.alertePrecoce && <ShieldAlert size={14} style={{ color: C.rouge }} />}<div className="min-w-0"><div className="flex items-center gap-2"><span className="truncate font-medium">{e.nom}</span>{e.isFocus && <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#ECFDF5", color: C.vert }}><BadgeCheck size={10} /> validé</span>}</div><div className="text-[11px]" style={{ color: C.muted }}>{e.secteur} · {e.region}</div></div></div>
-            <div className="hidden justify-end sm:flex"><StatutChip statut={e.statut} petit /></div>
-            <div className="hidden text-right text-xs sm:block" style={{ color: e.dpd > 0 ? C.rouge : C.muted }}>{e.dpd > 0 ? `${e.dpd} j` : "—"}</div>
-            <div className="text-right font-serif text-base font-semibold">{e.score}</div><div className="text-right font-semibold tabular-nums">{court(e.ead)}</div>
-          </button>))}
-        </div>
-      </Carte>
-    </div>
-  );
-}
-function AValider({ candidats, onOpen, onValider, onEcarter, instNom }) {
-  const { court } = useMontants();
-  return (
-    <div className="space-y-5">
-      <div><h2 className="text-lg font-semibold">PME à valider</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>Les PME qui ont partagé leur profil avec {instNom} et attendent votre décision. Évaluez le score et sa trajectoire, puis validez pour les intégrer à votre portefeuille, ou écartez.</p></div>
-      {candidats.length === 0 ? (
-        <Vide icone={BadgeCheck} titre="Aucune candidature en attente" texte="Lorsqu'une PME partagera son profil avec votre établissement, elle apparaîtra ici pour validation." />
-      ) : candidats.map((e) => (
-        <Carte key={e.id} className="p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><div className="text-base font-semibold">{e.nom}</div><div className="mt-0.5 text-xs" style={{ color: C.muted }}>{e.secteur} · {e.region} · encours proposé {court(e.ead)}</div></div>
-            <div className="text-right"><div className="text-[11px]" style={{ color: C.muted }}>Score</div><div className="flex items-baseline justify-end gap-1"><span className="font-serif text-2xl font-semibold tabular-nums">{e.score}</span><Trend delta={e.scoreDelta} /></div></div>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <button onClick={() => onOpen(e.id)} className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: C.teal }}>Voir le dossier complet <ChevronRight size={15} /></button>
-            <div className="flex gap-2">
-              <button onClick={() => onEcarter(e.id)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm font-medium" style={{ borderColor: C.hairline, color: C.muted }}><Ban size={14} /> Écarter</button>
-              <button onClick={() => onValider(e.id)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-white" style={{ background: C.vert }}><BadgeCheck size={15} /> Valider</button>
-            </div>
-          </div>
-        </Carte>
-      ))}
-    </div>
-  );
-}
-function Fiche({ e, partageActive, estCandidat, onValider, onEcarter, onBack, inst, modeles, notifs, onEnvoyer }) {
-  const { montant, court } = useMontants();
-  const { aujourdhui } = useAujourdhui();
-  const f = useMemo(() => ficheData(e, aujourdhui), [e, aujourdhui]);
-  const partage = e.isFocus ? partageActive : true;
-  const points = useMemo(() => pointsVigilance(e, f, aujourdhui), [e, f, aujourdhui]);
-  return (
-    <div className="space-y-5">
-      <button onClick={onBack} className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: C.teal }}><ArrowLeft size={15} /> Retour au portefeuille</button>
-      <Carte className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-semibold">{e.nom}</h2><StatutChip statut={e.statut} />{e.alertePrecoce && partage && <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: "#FEF2F2", color: C.rouge, border: "1px solid #FECACA" }}><ShieldAlert size={11} /> Alerte précoce{e.alerteDepuis ? ` · depuis le ${dateCourte(e.alerteDepuis)} (${relatif(-ecartJours(aujourdhui, e.alerteDepuis))})` : ""}</span>}</div>
-            <div className="mt-1 text-sm" style={{ color: C.muted }}>{e.secteur} · {e.region} · client depuis {e.anciennete} mois · taux {pct(e.taux, 1)}</div></div>
-          <div className="flex flex-wrap gap-6">
-            <div className="text-right"><div className="text-[11px]" style={{ color: C.muted }}>Encours (EAD)</div><div className="font-serif text-2xl font-semibold tabular-nums">{court(e.ead)}</div></div>
-            {partage && <div className="text-right"><div className="text-[11px]" style={{ color: C.muted }}>Score</div><div className="flex items-baseline justify-end gap-1"><span className="font-serif text-2xl font-semibold tabular-nums">{e.score}</span><Trend delta={e.scoreDelta} /></div></div>}
-            {partage && <div className="text-right"><div className="text-[11px]" style={{ color: C.muted }}>Perte attendue</div><div className="font-serif text-2xl font-semibold tabular-nums" style={{ color: C.ambre }}>{court(e.ecl)}</div><div className="text-[10px]" style={{ color: C.muted }}>PD {pct(e.pd)} · LGD {pct(e.lgd)}</div></div>}
-          </div>
-        </div>
-        {e.isFocus && <div className="mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]" style={{ background: partage ? "#F0F5F4" : "#FFFBEB", color: partage ? C.teal : C.ambre, border: `1px solid ${partage ? C.hairline : "#FDE68A"}` }}><Link2 size={13} /> {partage ? `Profil partagé par l'emprunteur${e.donneesDu ? ` · données jusqu'au ${dateLongueAn(e.donneesDu)} (${relatif(-e.joursDepuisDonnees)})` : ""}.` : "Profil non partagé — accès limité à l'encours."}</div>}
-      </Carte>
-      {estCandidat && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl p-4" style={{ background: "#FFFBEB", border: "1px solid #FDE68A" }}>
-          <div className="text-sm"><span className="font-semibold" style={{ color: C.ambre }}>Dossier en attente de décision.</span> <span style={{ color: C.muted }}>Évaluez le score et sa trajectoire, puis tranchez.</span></div>
-          <div className="flex gap-2">
-            <button onClick={onEcarter} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm font-medium" style={{ borderColor: C.hairline, color: C.muted }}><Ban size={14} /> Écarter</button>
-            <button onClick={onValider} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-white" style={{ background: C.vert }}><BadgeCheck size={15} /> Valider ce dossier</button>
-          </div>
-        </div>
-      )}
-      {partage ? (<div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Carte className="p-5"><div className="mb-1 text-sm font-semibold">{f.histo ? `Évolution du score (${f.histo.length} mois)` : "Trésorerie projetée sur 60 jours, à partir d'aujourd'hui"}</div>
-          {f.histo ? (
-            <div>
-              <ResponsiveContainer width="100%" height={150}>
-                <AreaChart data={f.histo} margin={{ left: 0, right: 8, top: 4, bottom: 0 }}>
-                  <defs><linearGradient id="ghi" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.teal} stopOpacity={0.25} /><stop offset="100%" stopColor={C.teal} stopOpacity={0} /></linearGradient></defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" vertical={false} /><XAxis dataKey="mois" tick={{ fontSize: 10, fill: C.muted }} axisLine={false} tickLine={false} /><YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: C.muted }} width={28} axisLine={false} tickLine={false} />
-                  <Tooltip formatter={(v) => [`${v}/100`, "Score"]} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} /><ReferenceLine y={SEUIL_ALERTE} stroke={C.rouge} strokeDasharray="4 3" /><Area type="monotone" dataKey="score" stroke={C.teal} strokeWidth={2} fill="url(#ghi)" dot={{ r: 3, fill: C.teal }} />
-                </AreaChart>
-              </ResponsiveContainer>
-              <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-[11px]" style={{ color: C.muted }}><span>Encaissé {court(f.bridge.encaisse)}</span><span>À recevoir {court(f.bridge.creances)}</span><span>Position {court(f.bridge.projete)}</span></div>
-            </div>
-          ) : (
-            <><div className="mb-3 text-[11px]" style={{ color: C.muted }}>{f.rupture ? `Rupture projetée le ${dateLongueAn(f.rupture.date)}, ${relatif(f.rupture.d)}` : "Pas de rupture projetée sur 60 jours"}</div>
-              <ResponsiveContainer width="100%" height={200}><AreaChart data={f.serie} margin={{ left: 0, right: 8, top: 4, bottom: 0 }}>
-                <defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={f.rupture ? C.rouge : C.teal} stopOpacity={0.25} /><stop offset="100%" stopColor={f.rupture ? C.rouge : C.teal} stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" vertical={false} /><XAxis dataKey="dateLabel" tick={{ fontSize: 10, fill: C.muted }} interval={11} axisLine={false} tickLine={false} /><YAxis tickFormatter={court} tick={{ fontSize: 10, fill: C.muted }} width={60} axisLine={false} tickLine={false} />
-                <Tooltip formatter={(v) => montant(v)} labelFormatter={() => ""} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} /><ReferenceLine y={0} stroke={C.rouge} strokeDasharray="4 3" /><Area type="monotone" dataKey="solde" stroke={f.rupture ? C.rouge : C.teal} strokeWidth={2} fill="url(#gf)" /></AreaChart></ResponsiveContainer></>
-          )}
-        </Carte>
-        <Carte className="p-5"><div className="mb-3 text-sm font-semibold">Décomposition du score</div>
-          <div className="space-y-3">{f.signaux.map((s) => (<div key={s.nom}><div className="flex items-baseline justify-between text-sm"><span className="font-medium">{s.nom}</span><span className="tabular-nums" style={{ color: C.muted }}><span className="font-semibold" style={{ color: C.ink }}>{s.score}</span>/100 <span className="text-[10px]">· {pct(s.poids)}{s.neutre ? " · neutre (historique insuffisant)" : ""}</span></span></div><div className="mt-1"><Barre valeur={s.score} couleur={s.score >= 65 ? C.vert : s.score >= 45 ? C.or : C.rouge} /></div></div>))}</div>
-        </Carte>
-      </div>) : (
-        <div className="rounded-xl p-6 text-center text-sm" style={{ background: "#FFFBEB", border: "1px solid #FDE68A", color: C.muted }}>Profil non partagé — aucun signal disponible.</div>
-      )}
-      {partage && !estCandidat && <SectionRecommandation e={e} points={points} inst={inst} modeles={modeles} notifs={notifs} onEnvoyer={onEnvoyer} />}
-    </div>
-  );
-}
 function ficheData(e, aujourdhui = debutJour(new Date())) {
   const noms = [["Jours de trésorerie", 0.22], ["Régularité des encaissements", 0.20], ["Tendance du CA", 0.15], ["Poids des charges fixes", 0.15], ["Stabilité du solde", 0.14], ["Discipline de trésorerie", 0.14]];
   if (e.isFocus && e.profil) {
