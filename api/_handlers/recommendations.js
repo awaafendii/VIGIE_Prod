@@ -34,7 +34,16 @@ export default async function handler(req, res) {
       .or(`pme_org_id.eq.${orgId},institution_org_id.eq.${orgId}`)
       .order("sent_at", { ascending: false });
     if (error) return json(res, 500, { erreur: "lecture", message: error.message });
-    return json(res, 200, { recommendations: data });
+    // Enrichissement : noms des organisations parties (via clé service, lecture
+    // de noms seulement — l'utilisateur est déjà partie à ces lignes par la RLS).
+    const ids = [...new Set((data || []).flatMap((r) => [r.pme_org_id, r.institution_org_id]).filter(Boolean))];
+    let noms = {};
+    if (ids.length) {
+      const { data: orgs } = await client().from("organizations").select("id, name").in("id", ids);
+      noms = Object.fromEntries((orgs || []).map((o) => [o.id, o.name]));
+    }
+    const enrichi = (data || []).map((r) => ({ ...r, pme_name: noms[r.pme_org_id] || null, institution_name: noms[r.institution_org_id] || null }));
+    return json(res, 200, { recommendations: enrichi });
   }
 
   if (req.method === "POST") {

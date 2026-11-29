@@ -3,7 +3,7 @@ import { lireClasseur, rolesAuto, autoMap, CHAMPS_ROLE, manquants, extraireFeuil
 import { exporterAnalysePME } from "./export.js";
 import { usePersistant, ORG_DEFAUT, redimensionnerImage, MOIS_NOMS, SAISONS_PRESETS, saisonVide, FOURNISSEURS, trouverFournisseur } from "./reglages.js";
 import { listerConnexions, demarrerConnexion, recupererReleve, deconnecterSource, lireRetourOAuth, messageErreur, ErreurBanque } from "./banque.js";
-import { empreinteFichier, enregistrerImport, lireTransactions } from "./finance.js";
+import { empreinteFichier, enregistrerImport, lireTransactions, listerRecommandations, envoyerRecommandation } from "./finance.js";
 import { authDisponible } from "./auth.js";
 import { listerInstitutions, listerAutorisations, accorderAcces, revoquerAcces, portefeuilleInstitution, pmeAutorisee, SCOPES as SCOPES_PARTAGE, SCOPE_LABEL } from "./consent.js";
 import { listerIntegrations, enregistrerIntegration, revoquerIntegration } from "./integrations.js";
@@ -477,7 +477,7 @@ export default function App({ session } = {}) {
             : pmeVue === "analyse" ? (importe ? <AnalyseMensuelle resultat={resultat} entreprise={nomFocus} temps={temps} saisons={saisons} onReglages={() => setVueReglages(true)} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} releveErreur={releveErreur} onReleveFichier={chargerReleveRappro} moisCourant={resultat.moisCourant} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "anomalies" ? (importe ? <Anomalies resultat={resultat} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-              : pmeVue === "recommandations" ? (importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
+              : pmeVue === "recommandations" ? (compteReel && orgPME ? <RecommandationsReelles org={orgPME} goVue={setPmeVue} /> : importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
                 : (importe ? <Financement profil={profil} histo={vedette.histo} goVue={setPmeVue} institutions={INSTITUTIONS} partages={partages} setPartages={setPartages} valides={valides} /> : <PromptImport goImport={() => setPmeVue("import")} />)
         ) : instReel ? <EspaceInstitutionReel org={orgINST} />
           : <InstitutionVide onPME={() => setEspace("pme")} />}
@@ -668,6 +668,80 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
           </div>
         </div>
       )}
+
+      <BlocRecommandationsInstitution institutionId={institutionId} pme={pme} assessmentId={evals[0]?.id} />
+    </div>
+  );
+}
+
+/* ---------- institution : émettre une recommandation vers une PME (réel, POST) ---------- */
+function BlocRecommandationsInstitution({ institutionId, pme, assessmentId }) {
+  const [envois, setEnvois] = useState(null);
+  const [ouvert, setOuvert] = useState(false);
+  const [niveau, setNiveau] = useState("Conseil");
+  const [titre, setTitre] = useState("");
+  const [message, setMessage] = useState("");
+  const [actionsTxt, setActionsTxt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState(null);
+  const [ok, setOk] = useState(false);
+
+  const charger = useCallback(() => {
+    let vivant = true;
+    listerRecommandations(institutionId)
+      .then((r) => { if (vivant) setEnvois((r.recommendations || []).filter((x) => x.pme_org_id === pme.pmeOrgId)); })
+      .catch(() => { if (vivant) setEnvois([]); });
+    return () => { vivant = false; };
+  }, [institutionId, pme.pmeOrgId]);
+  useEffect(charger, [charger]);
+
+  const envoyer = async () => {
+    if (!titre.trim() || busy) return;
+    setBusy(true); setErreur(null); setOk(false);
+    try {
+      const actions = actionsTxt.split("\n").map((s) => s.trim()).filter(Boolean);
+      await envoyerRecommandation({ pmeOrgId: pme.pmeOrgId, institutionOrgId: institutionId, assessmentId: assessmentId || undefined, title: titre.trim(), body: message.trim() || undefined, actions: actions.length ? actions : undefined, level: niveau });
+      setOk(true); setTitre(""); setMessage(""); setActionsTxt(""); setNiveau("Conseil"); setOuvert(false);
+      charger();
+    } catch (e) {
+      setErreur(e.code === "role" ? "Votre rôle ne permet pas d'émettre une recommandation." : (e.message || "Envoi impossible."));
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="mt-8 border-t pt-6" style={{ borderColor: C.hairline }}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-sm font-bold" style={{ color: C.ink }}>Recommandations à {pme.nom}</div>
+        {!ouvert && <button onClick={() => { setOuvert(true); setOk(false); }} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white" style={{ background: C.ink }}><Send size={14} /> Nouvelle recommandation</button>}
+      </div>
+
+      {ok && <div className="mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-sm" style={{ background: "#ECFDF5", color: C.vert }}><CheckCircle2 size={15} /> Recommandation envoyée — la PME la verra dans son espace.</div>}
+      {erreur && <div className="mt-3 rounded-lg px-3 py-2 text-xs" style={{ background: "#FEF2F2", color: C.rouge }}>{erreur}</div>}
+
+      {ouvert && (
+        <div className="mt-3 space-y-3 rounded-2xl border p-4" style={{ borderColor: C.hairline }}>
+          <div className="flex flex-wrap gap-1.5">{Object.keys(NIVEAUX).map((k) => (
+            <button key={k} onClick={() => setNiveau(k)} className="rounded-full border px-3 py-1 text-xs font-semibold" style={{ borderColor: niveau === k ? NIVEAUX[k].c : C.hairline, background: niveau === k ? NIVEAUX[k].bg : "#fff", color: niveau === k ? NIVEAUX[k].c : C.muted }}>{k}</button>))}</div>
+          <input value={titre} onChange={(e) => setTitre(e.target.value)} placeholder="Titre (ex. Renforcer votre trésorerie avant la saison basse)" className={CHAMP} style={{ borderColor: C.hairline }} />
+          <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Message : votre analyse et vos conseils, à partir des données partagées." className={CHAMP} style={{ borderColor: C.hairline }} />
+          <textarea rows={3} value={actionsTxt} onChange={(e) => setActionsTxt(e.target.value)} placeholder="Actions proposées — une par ligne (facultatif)" className={CHAMP} style={{ borderColor: C.hairline }} />
+          <div className="flex justify-end gap-2">
+            <button onClick={() => { setOuvert(false); setErreur(null); }} className="rounded-lg border px-3 py-1.5 text-xs font-medium" style={{ borderColor: C.hairline }}>Annuler</button>
+            <button onClick={envoyer} disabled={!titre.trim() || busy} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40" style={{ background: C.ink }}>{busy ? "Envoi…" : "Envoyer"}</button>
+          </div>
+        </div>
+      )}
+
+      {envois == null ? <div className="mt-3 text-xs" style={{ color: C.muted }}>Chargement…</div>
+        : envois.length === 0 ? <div className="mt-3 text-xs" style={{ color: C.muted }}>Aucune recommandation envoyée à cette PME pour l'instant.</div>
+        : (
+          <div className="mt-3 space-y-2">{envois.map((r) => (
+            <div key={r.id} className="rounded-xl border bg-white p-3" style={{ borderColor: C.hairline }}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]"><NiveauChip niveau={NIVEAUX[r.level] ? r.level : "Conseil"} /><span style={{ color: C.muted }}>{dateFR(r.sent_at)}</span></div>
+              <div className="mt-1 text-sm font-semibold" style={{ color: C.ink }}>{r.title || "Sans titre"}</div>
+              {r.body && <p className="mt-1 whitespace-pre-line text-[13px]" style={{ color: C.muted }}>{r.body}</p>}
+            </div>))}</div>
+        )}
     </div>
   );
 }
@@ -1840,7 +1914,7 @@ function Redaction({ e, points, inst, modeles, onEnvoyer, onAnnuler }) {
 }
 
 /* ---------- message tel que la PME le reçoit (aussi utilisé comme aperçu) ---------- */
-function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue }) {
+function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue, lectureSeule = false }) {
   const { aujourdhui } = useAujourdhui();
   const [ouvert, setOuvert] = useState(apercu);
   const [mode, setMode] = useState(null);
@@ -1849,7 +1923,7 @@ function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue }) 
   const nouveau = !apercu && n.statut === "Envoyée";
   const echeance = n.delai ? ajouterJours(n.envoyeLe, n.delai) : null;
   const liens = Object.values(Object.fromEntries(n.points.filter((cle) => ECRAN_POINT[cle]).map((cle) => [ECRAN_POINT[cle][0], ECRAN_POINT[cle]])));
-  const basculer = () => { if (!ouvert && n.statut === "Envoyée") onLire(n.id); setOuvert(!ouvert); };
+  const basculer = () => { if (!ouvert && n.statut === "Envoyée") onLire?.(n.id); setOuvert(!ouvert); };
   const annuler = () => { setMode(null); setTexte(""); };
   const entete = (
     <>
@@ -1870,13 +1944,13 @@ function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue }) 
           {n.actions.length > 0 && (
             <div><div className="mb-2 text-xs font-semibold">Actions proposées</div>
               <ul className="space-y-1.5">{n.actions.map((a, i) => (
-                <li key={i}><label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-[#0F766E]" checked={a.fait} disabled={apercu} onChange={() => onCocher(n.id, i)} /><span style={{ color: a.fait ? C.muted : C.ink, textDecoration: a.fait ? "line-through" : "none" }}>{a.texte}</span></label></li>))}</ul></div>
+                <li key={i}><label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-[#0F766E]" checked={a.fait} disabled={apercu || lectureSeule} onChange={() => onCocher?.(n.id, i)} /><span style={{ color: a.fait ? C.muted : C.ink, textDecoration: a.fait ? "line-through" : "none" }}>{a.texte}</span></label></li>))}</ul></div>
           )}
           {echeance && <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: nv.c }}><CalendarClock size={13} /> Réponse souhaitée avant le {dateLongue(echeance)} · {n.reponse ? "répondu" : ecartJours(echeance, aujourdhui) < 0 ? `délai dépassé (${relatif(ecartJours(echeance, aujourdhui))})` : relatif(ecartJours(echeance, aujourdhui))}</div>}
           {!apercu && liens.length > 0 && <div className="flex flex-wrap gap-3">{liens.map(([vue, lbl]) => <button key={vue} onClick={() => goVue(vue)} className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: C.teal }}>Voir « {lbl} » <ChevronRight size={13} /></button>)}</div>}
           {n.statut === "Résolue" && <div className="text-xs font-medium" style={{ color: C.vert }}>Point clos par {n.instNom}.</div>}
           {n.statut === "À escalader" && <div className="text-xs font-medium" style={{ color: C.ambre }}>Votre conseiller va vous recontacter.</div>}
-          {n.reponse ? (
+          {!lectureSeule && (n.reponse ? (
             <div className="rounded-lg p-3 text-xs" style={{ background: C.canvas }}><span className="font-semibold">Votre réponse · {libelleReponse(n.reponse.type)}</span> <span style={{ color: C.muted }}>· {dateHeure(n.reponse.le)}</span>{n.reponse.texte && <p className="mt-1 whitespace-pre-line text-sm">{n.reponse.texte}</p>}</div>
           ) : mode ? (
             <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: C.hairline }}>
@@ -1889,23 +1963,51 @@ function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue }) 
           ) : (
             <div className="flex flex-wrap gap-2">{REPONSES.map(([id, lbl, Ic, aide]) => (
               <button key={id} disabled={apercu} onClick={() => (aide ? setMode(id) : onRepondre(n.id, id, ""))} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:cursor-default" style={{ borderColor: C.hairline, color: C.ink }}><Ic size={13} style={{ color: C.teal }} /> {lbl}</button>))}</div>
-          )}
+          ))}
         </div>
       )}
     </Carte>
   );
 }
 
+/* ---------- PME : recommandations RÉELLES (via /api/recommendations) ---------- */
+// Adapte une recommandation du serveur à la forme attendue par CarteNotif.
+function recoVersNotif(r) {
+  const niveau = NIVEAUX[r.level] ? r.level : "Conseil";
+  const actions = Array.isArray(r.actions)
+    ? r.actions.map((a) => (typeof a === "string" ? { texte: a, fait: false } : { texte: a.texte || a.text || "", fait: !!a.fait }))
+    : [];
+  return { id: r.id, instNom: r.institution_name || "Institution partenaire", niveau, titre: r.title || "", message: r.body || "", actions, points: [], delai: null, envoyeLe: r.sent_at ? new Date(r.sent_at) : new Date(), statut: "Lue", reponse: null };
+}
+function RecommandationsReelles({ org, goVue }) {
+  const [recos, setRecos] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  useEffect(() => {
+    let vivant = true;
+    listerRecommandations(org.id)
+      .then((r) => { if (vivant) setRecos((r.recommendations || []).map(recoVersNotif)); })
+      .catch((e) => { if (vivant) { setErreur(e.message || "Lecture impossible."); setRecos([]); } });
+    return () => { vivant = false; };
+  }, [org.id]);
+  if (recos == null) return <div className="text-sm" style={{ color: C.muted }}>Chargement…</div>;
+  return (
+    <>
+      {erreur && <div className="mb-4 rounded-lg px-3 py-2 text-xs" style={{ background: "#FEF2F2", color: C.rouge }}>{erreur}</div>}
+      <Recommandations notifs={recos} goVue={goVue} lectureSeule />
+    </>
+  );
+}
+
 /* ---------- PME : mes recommandations ---------- */
-function Recommandations({ notifs, onLire, onRepondre, onCocher, goVue }) {
-  const aTraiter = notifs.filter((n) => !n.reponse && n.statut !== "Résolue").length;
+function Recommandations({ notifs, onLire, onRepondre, onCocher, goVue, lectureSeule = false }) {
+  const aTraiter = lectureSeule ? 0 : notifs.filter((n) => !n.reponse && n.statut !== "Résolue").length;
   return (
     <div className="space-y-5">
-      <div><h2 className="text-lg font-semibold">Mes recommandations</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>Les conseils de vos institutions partenaires, établis à partir des données que vous leur partagez. Ils servent à agir tôt : vous pouvez répondre, proposer un plan ou demander un rendez-vous.</p></div>
+      <div><h2 className="text-lg font-semibold">Mes recommandations</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>Les conseils de vos institutions partenaires, établis à partir des données que vous leur partagez.{lectureSeule ? "" : " Ils servent à agir tôt : vous pouvez répondre, proposer un plan ou demander un rendez-vous."}</p></div>
       {notifs.length === 0 ? <Vide icone={Bell} titre="Aucune recommandation pour l'instant" texte="Quand une institution avec qui vous partagez votre profil vous enverra un conseil, il apparaîtra ici." /> : (
         <>
           {aTraiter > 0 && <div className="text-xs font-semibold" style={{ color: C.ambre }}>{pluriel(aTraiter, "recommandation")} en attente de votre réponse</div>}
-          <div className="space-y-3">{notifs.map((n) => <CarteNotif key={n.id} n={n} onLire={onLire} onRepondre={onRepondre} onCocher={onCocher} goVue={goVue} />)}</div>
+          <div className="space-y-3">{notifs.map((n) => <CarteNotif key={n.id} n={n} onLire={onLire} onRepondre={onRepondre} onCocher={onCocher} goVue={goVue} lectureSeule={lectureSeule} />)}</div>
         </>
       )}
     </div>
