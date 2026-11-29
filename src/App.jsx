@@ -171,7 +171,14 @@ function Vide({ icone: Ic, titre, texte, action, onAction }) {
 
 /* ============================================================ APP ============================================================ */
 export default function App({ session } = {}) {
-  const [espace, setEspace] = useState("pme");
+  // Espace d'ouverture : un compte uniquement institution démarre sur l'Espace
+  // Institution ; sinon (PME, ou compte mixte) sur l'Espace PME.
+  const [espace, setEspace] = useState(() => {
+    const orgs = session?.organisations || [];
+    const aPME = orgs.some((o) => o.type === "PME");
+    const aINST = orgs.some((o) => o.type === "INSTITUTION");
+    return !aPME && aINST ? "inst" : "pme";
+  });
   const [pmeVue, setPmeVue] = useState("import");
   const [instVue, setInstVue] = useState("board");
   const [sel, setSel] = useState(null);
