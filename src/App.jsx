@@ -94,82 +94,9 @@ const CANAUX = { "Virement": { c: "#0E1B2C", icone: Landmark }, "Espèces": { c:
 const INSTITUTIONS = [{ id: "cayor", nom: "Cayor Crédit", conseiller: "Fatou Sarr" }, { id: "jappoo", nom: "Jappoo Microfinance", conseiller: "Ibrahima Ba" }, { id: "ndiambour", nom: "Ndiambour Capital", conseiller: "Mariama Cissé" }];
 const SEEDS = { cayor: 20261121, jappoo: 55012, ndiambour: 88133 };
 
-/* ---------- données réelles (jeu d'exemple) ---------- */
-const EX_VENTES = [
-  { Date: "2026-06-02", Client: "Alimentation Ndiaye & Frères", Produit: "Sac de riz parfumé 50 kg", Montant: 2790000, Mode: "Virement", Statut: "Payé", Clé: 46175.0001 },
-  { Date: "2026-06-03", Client: "Restaurant Keur Ndèye", Produit: "Bidon d'huile végétale 20 L", Montant: 850000, Mode: "Espèces", Statut: "Payé", Clé: 46176.00011 },
-  { Date: "2026-06-05", Client: "Boutique Aïssatou Sow", Produit: "Sac de ciment 50 kg", Montant: 1840000, Mode: "Orange Money", Statut: "Payé", Clé: 46178.00012 },
-  { Date: "2026-06-07", Client: "Ets Moussa Diop", Produit: "Sac de riz parfumé 50 kg", Montant: 1860000, Mode: "Virement", Statut: "Impayé", Clé: 46180.00013 },
-  { Date: "2026-06-09", Client: "Sté Mbaye Distribution", Produit: "Carton de savon (48 pcs)", Montant: 780000, Mode: "Wave", Statut: "Payé", Clé: 46182.00014 },
-  { Date: "2026-06-11", Client: "Ets Ousmane Faye", Produit: "Prestation transport & livraison", Montant: 125000, Mode: "Espèces", Statut: "Payé", Clé: 46184.00015 },
-  { Date: "2026-06-12", Client: "Alimentation Ndiaye & Frères", Produit: "Bidon d'huile végétale 20 L", Montant: 1020000, Mode: "Orange Money", Statut: "Payé", Clé: 46185.00016 },
-  { Date: "2026-06-14", Client: "Marché Sandaga — F. Guèye", Produit: "Sac de ciment 50 kg", Montant: 1380000, Mode: "Virement", Statut: "Impayé", Clé: 46187.00017 },
-  { Date: "2026-06-16", Client: "Restaurant Keur Ndèye", Produit: "Contrat maintenance mensuel", Montant: 90000, Mode: "Virement", Statut: "Payé", Clé: 46189.00018 },
-  { Date: "2026-06-18", Client: "Ets Moussa Diop", Produit: "Carton de savon (48 pcs)", Montant: 546000, Mode: "Espèces", Statut: "Payé", Clé: 46191.00019 },
-  { Date: "2026-06-20", Client: "Boutique Aïssatou Sow", Produit: "Sac de riz parfumé 50 kg", Montant: 1162500, Mode: "Orange Money", Statut: "Payé", Clé: 46193.0002 },
-  { Date: "2026-06-22", Client: "Ets Ousmane Faye", Produit: "Prestation transport & livraison", Montant: 125000, Mode: "Wave", Statut: "Payé", Clé: 46195.00021 },
-  { Date: "2026-06-24", Client: "Sté Mbaye Distribution", Produit: "Bidon d'huile végétale 20 L", Montant: 680000, Mode: "Virement", Statut: "Impayé", Clé: 46197.00022 },
-  { Date: "2026-06-27", Client: "Alimentation Ndiaye & Frères", Produit: "Sac de ciment 50 kg", Montant: 2760000, Mode: "Virement", Statut: "Payé", Clé: 46200.00023 },
-];
-const EX_DEPENSES = [
-  { Date: "2026-06-01", Fournisseur: "Rizerie du Walo", Libellé: "Approvisionnement riz", Montant: 2200000, Mode: "Virement", Statut: "Payé", Clé: 46174.0001 },
-  { Date: "2026-06-04", Fournisseur: "Huilerie du Saloum", Libellé: "Stock huile végétale", Montant: 1440000, Mode: "Virement", Statut: "Payé", Clé: 46177.00011 },
-  { Date: "2026-06-06", Fournisseur: "Ciments de la Petite-Côte", Libellé: "Stock ciment", Montant: 1520000, Mode: "Virement", Statut: "Impayé", Clé: 46179.00012 },
-  { Date: "2026-06-10", Fournisseur: "Grossiste Thiam & Fils", Libellé: "Stock savon", Montant: 980000, Mode: "Espèces", Statut: "Payé", Clé: 46183.00013 },
-  { Date: "2026-06-05", Fournisseur: "Senelec / SEN'EAU", Libellé: "Électricité Senelec", Montant: 320000, Mode: "Virement", Statut: "Payé", Clé: 46178.00014 },
-  { Date: "2026-06-05", Fournisseur: "Senelec / SEN'EAU", Libellé: "Eau SEN'EAU", Montant: 85000, Mode: "Virement", Statut: "Payé", Clé: 46178.00015 },
-  { Date: "2026-06-03", Fournisseur: "Bailleur", Libellé: "Loyer magasin", Montant: 600000, Mode: "Virement", Statut: "Payé", Clé: 46176.00016 },
-  { Date: "2026-06-15", Fournisseur: "Orange Sénégal", Libellé: "Télécom & Internet", Montant: 140000, Mode: "Orange Money", Statut: "Payé", Clé: 46188.00017 },
-  { Date: "2026-06-28", Fournisseur: null, Libellé: "Salaires du personnel", Montant: 1200000, Mode: "Virement", Statut: "Payé", Clé: 46201.00018 },
-  { Date: "2026-06-12", Fournisseur: "Transports Seck", Libellé: "Carburant & livraisons", Montant: 480000, Mode: "Espèces", Statut: "Payé", Clé: 46185.00019 },
-  { Date: "2026-06-20", Fournisseur: "Transports Seck", Libellé: "Location camion", Montant: 220000, Mode: "Espèces", Statut: "Payé", Clé: 46193.0002 },
-  { Date: "2026-06-18", Fournisseur: null, Libellé: "Fournitures de bureau", Montant: 150000, Mode: "Espèces", Statut: "Payé", Clé: 46191.00021 },
-  { Date: "2026-06-25", Fournisseur: null, Libellé: "Frais bancaires & taxes", Montant: 210000, Mode: "Prélèvement", Statut: "Payé", Clé: 46198.00022 },
-];
-// suite simulée : juillet → septembre 2026, même clientèle et mêmes fournisseurs qu'en juin, montants proches
-const MOIS_SIMULES = 3;
-function prolongerExemple(lignes, { graine, variation, impaye }) {
-  const r = rng(graine), suite = [];
-  for (let k = 1; k <= MOIS_SIMULES; k++) lignes.forEach((l, i) => {
-    const [y, m, d] = l.Date.split("-").map(Number), mois = m + k, jour = Math.min(d, new Date(y, mois, 0).getDate());
-    const fixe = /loyer|salaire/i.test(l.Libellé || ""); // loyer et salaires : mêmes montants chaque mois
-    suite.push({ ...l, Date: `${y}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`, Montant: fixe ? l.Montant : Math.round((l.Montant * (1 + (r() - 0.5) * 2 * variation)) / 5000) * 5000, Statut: r() < impaye ? "Impayé" : "Payé", Clé: `SIM-${String(mois).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}` });
-  });
-  return suite;
-}
-const EX_VENTES_4M = [...EX_VENTES, ...prolongerExemple(EX_VENTES, { graine: 70, variation: 0.1, impaye: 0.15 })];
-const EX_DEPENSES_4M = [...EX_DEPENSES, ...prolongerExemple(EX_DEPENSES, { graine: 62, variation: 0.06, impaye: 0.04 })];
-// rapprochement présent dans le fichier réel (juin 2026)
-const EX_RECON = {
-  mois: "2026-06",
-  comptes: [
-    { compte: "Banque (521)", canal: "Virement", comptable: 4585000, releve: 4615000 },
-    { compte: "Orange Money (5211)", canal: "Orange Money", comptable: 4382500, releve: 4367500 },
-  ],
-  lettrage: [
-    { date: "2026-06-07", tiers: "Ets Moussa Diop", piece: "VT-004 ↔ RG-014", montant: 1860000, statut: "Lettré", ecart: 0 },
-    { date: "2026-06-14", tiers: "Marché Sandaga", piece: "VT-008", montant: 1380000, statut: "Non lettré", ecart: 1380000 },
-    { date: "2026-06-06", tiers: "Ciments de la Petite-Côte", piece: "AC-003", montant: 1520000, statut: "Non lettré", ecart: -1520000 },
-  ],
-};
-
 /* ---------- lecture, extraction, profil et analyse mensuelle : voir src/analyse.js ---------- */
 
-/* ---------- rapprochement Branch B : relevé ajouté ---------- */
-function genererReleveExemple(E, cle) {
-  // relevé bancaire/mobile d'exemple, dérivé des ventes encaissées (hors espèces) + anomalies réalistes
-  const bancaires = E.filter((e) => e.statut === "Payé" && e.canal !== "Espèces");
-  const releve = [];
-  bancaires.forEach((e, i) => {
-    if (i === 3) return;                          // omission : encaissement présent en compta mais absent du relevé → à vérifier
-    const frais = e.canal.includes("Money") ? Math.round(e.montant * 0.01) : 0;
-    releve.push({ date: e.date, montant: e.montant - frais, canal: e.canal, libelle: e.tiers, frais });
-  });
-  // 2 crédits présents au relevé mais jamais comptabilisés (revenus non enregistrés)
-  releve.push({ date: `${cle}-08`, montant: 420000, canal: "Orange Money", libelle: "Encaissement non identifié", frais: 0 });
-  releve.push({ date: `${cle}-19`, montant: 265000, canal: "Virement", libelle: "Virement reçu non rapproché", frais: 0 });
-  return releve;
-}
+/* ---------- rapprochement : appariement relevé importé ↔ comptabilité ---------- */
 function rapprocher(E, releve) {
   const compta = E.filter((e) => e.statut === "Payé" && e.canal !== "Espèces").map((e) => ({ ...e, pris: false }));
   const rel = releve.map((r) => ({ ...r, pris: false }));
@@ -259,6 +186,7 @@ export default function App({ session } = {}) {
   const [erreurImport, setErreurImport] = useState(null);
   const [impEtape, setImpEtape] = useState(0);
   const [releveAjoute, setReleveAjoute] = useState(null);
+  const [releveErreur, setReleveErreur] = useState(null); // erreur d'import d'un relevé wallet/banque
   const [devise, setDevise] = useState("XOF");
   const [maintenant, setMaintenant] = useState(() => new Date());
   useEffect(() => { // horloge en temps réel (et resynchronisation au retour sur l'onglet)
@@ -300,10 +228,6 @@ export default function App({ session } = {}) {
     setSoldeSaisi(solde); setErreurImport(null); setReleveAjoute(null); setConnecteurs([]); setImpEtape(1);
     setEmpreinte(null); setPersistEtat(null); envoiRef.current = null; // nouvel import : on repart propre (un exemple reste non persisté)
   }, []);
-  const chargerExemple = useCallback((avecRapprochement) => {
-    const feuille = (nom, lignes) => ({ nom, colonnes: Object.keys(lignes[0]), lignes: lignes.map((l, i) => ({ ...l, __ligne: i + 2 })) });
-    chargerSource({ fichier: `NPM Multiservices — ${avecRapprochement ? "fichier complet" : "export sans rapprochement"} (juin réel, juillet → septembre simulés)`, entreprise: "NPM Multiservices", feuilles: [feuille("Ventes", EX_VENTES_4M), feuille("Dépenses", EX_DEPENSES_4M)], recon: avecRapprochement ? EX_RECON : null });
-  }, [chargerSource]);
   const chargerFichier = useCallback(async (file, options = {}) => {
     try {
       // Garde-fous : taille et extension (évite de charger un binaire hostile ou un fichier géant en mémoire)
@@ -319,14 +243,6 @@ export default function App({ session } = {}) {
       if (persistance) { try { setEmpreinte(await empreinteFichier(buf)); } catch { /* empreinte indisponible : l'import marchera, sans persistance */ } }
     } catch (e) { setErreurImport(`Lecture impossible de « ${file.name} » : fichier protégé, endommagé ou d'un format non pris en charge.`); }
   }, [chargerSource, persistance]);
-  const chargerExempleMensuel = useCallback(async () => {
-    const ex = EXEMPLES_FICHIERS[0];
-    try {
-      const rep = await fetch(ex.url); if (!rep.ok) throw new Error(rep.statusText);
-      const d = new Date(), decalerMois = Math.max(0, d.getFullYear() * 12 + d.getMonth() - 1 - (2026 * 12 + 8)); // le fichier finit en septembre 2026 ; plus tard, on le recale pour qu'il finisse le mois dernier
-      await chargerFichier(new File([await rep.blob()], ex.fichier), { entreprise: "Quincaillerie Ndar", soldeInitial: 4500000, decalerMois });
-    } catch (e) { setErreurImport("Impossible de charger le fichier d'exemple : vérifiez la connexion."); }
-  }, [chargerFichier]);
 
   // lecture de toutes les feuilles retenues, puis analyse mois par mois
   const resultat = useMemo(() => {
@@ -378,7 +294,33 @@ export default function App({ session } = {}) {
   const importe = impEtape >= 3 && !!profil;
   // Aperçu pédagogique du rapprochement à partir d'un relevé d'exemple reconstitué
   // (explicitement étiqueté « données simulées » dans l'écran — pas un connecteur réel).
-  const voirExempleReleve = () => { const E = resultat.entrees.filter((e) => e.date.startsWith(resultat.moisCourant)); setReleveAjoute(rapprocher(E, genererReleveExemple(E, resultat.moisCourant))); };
+  // Import d'un relevé (Wave / Orange Money / MTN / banque) exporté en CSV ou Excel :
+  // on réutilise le moteur d'analyse (lecture → extraction) pour en tirer les
+  // encaissements, puis on les rapproche de la comptabilité du mois courant.
+  const chargerReleveRappro = useCallback(async (file) => {
+    setReleveErreur(null);
+    try {
+      if (!resultat) { setReleveErreur("Importez d'abord votre fichier de gestion."); return; }
+      const TAILLE_MAX = 15 * 1024 * 1024; // 15 Mo
+      if (file.size > TAILLE_MAX) { setReleveErreur(`« ${file.name} » dépasse 15 Mo. Exportez une période plus courte.`); return; }
+      if (!/\.(xlsx|xlsm|xls|csv|txt)$/i.test(file.name)) { setReleveErreur(`Format non pris en charge : attendez un fichier .xlsx, .xls, .csv ou .txt.`); return; }
+      const buf = await file.arrayBuffer();
+      const lu = lireClasseur(buf, file.name);
+      if (!lu.feuilles.length) { setReleveErreur("Aucune feuille exploitable : VIGIE cherche une colonne de date et une colonne de montant."); return; }
+      const r = rolesAuto(lu.feuilles);
+      const ops = lu.feuilles.flatMap((f) => {
+        const role = r[f.nom]; if (!role || role === "ignorer") return [];
+        const map = autoMap(f.colonnes, role);
+        if (manquants(role, map).length) return [];
+        return extraireFeuille(f, role, map).valides;
+      });
+      // un relevé = crédits reçus : on ne garde que les encaissements (ENTREE)
+      const releve = ops.filter((o) => o.sens === "ENTREE").map((o) => ({ date: o.date, montant: o.montant, canal: o.canal, libelle: o.tiers && o.tiers !== "—" ? o.tiers : o.libelle, frais: 0 }));
+      if (!releve.length) { setReleveErreur("Aucun encaissement lisible dans ce relevé (vérifiez les colonnes date et montant)."); return; }
+      const encaissements = resultat.entrees.filter((e) => e.date.startsWith(resultat.moisCourant));
+      setReleveAjoute(rapprocher(encaissements, releve));
+    } catch (e) { setReleveErreur(`Lecture impossible de « ${file.name} » : fichier protégé, endommagé ou format non pris en charge.`); }
+  }, [resultat]);
 
   /* ---------- Hydratation : zéro perte à l'actualisation ----------
      Au montage (authentifié + org PME), on restaure les transactions
@@ -578,10 +520,10 @@ export default function App({ session } = {}) {
           : espace === "pme" ? (
           pmeVue === "partages" ? (compteReel && orgPME ? <Partages org={orgPME} /> : <PromptImport goImport={() => setPmeVue("import")} />)
           : pmeVue === "connecteurs" ? (compteReel && orgPME ? <Connecteurs org={orgPME} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-          : pmeVue === "import" ? <Import etape={impEtape} setEtape={setImpEtape} source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} setEntreprise={(nom) => setSource({ ...source, entreprise: nom })} erreur={erreurImport} onExemple={chargerExemple} onExempleMensuel={chargerExempleMensuel} onFichier={chargerFichier} onReset={() => { setSource(null); setImpEtape(0); setReleveAjoute(null); setErreurImport(null); }} goVue={setPmeVue} />
+          : pmeVue === "import" ? <Import etape={impEtape} setEtape={setImpEtape} source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} setEntreprise={(nom) => setSource({ ...source, entreprise: nom })} erreur={erreurImport} onFichier={chargerFichier} onReset={() => { setSource(null); setImpEtape(0); setReleveAjoute(null); setErreurImport(null); }} goVue={setPmeVue} />
             : pmeVue === "tresorerie" ? (importe ? <Tresorerie profil={profil} moisCourant={resultat.moisCourant} nbMois={resultat.mois.length} temps={temps} /> : <PromptImport goImport={() => setPmeVue("import")} />)
             : pmeVue === "analyse" ? (importe ? <AnalyseMensuelle resultat={resultat} entreprise={nomFocus} temps={temps} saisons={saisons} onReglages={() => setVueReglages(true)} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-              : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} onExempleReleve={voirExempleReleve} moisCourant={resultat.moisCourant} connecteurs={connecteurs} banqueEtat={banqueEtat} onConnecter={connecterApi} onSync={resyncApi} onDeconnecter={deconnecterApi} /> : <PromptImport goImport={() => setPmeVue("import")} />)
+              : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} releveErreur={releveErreur} onReleveFichier={chargerReleveRappro} moisCourant={resultat.moisCourant} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "anomalies" ? (importe ? <Anomalies resultat={resultat} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "recommandations" ? (importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
                 : (importe ? <Financement profil={profil} histo={vedette.histo} goVue={setPmeVue} institutions={INSTITUTIONS} partages={partages} setPartages={setPartages} valides={valides} /> : <PromptImport goImport={() => setPmeVue("import")} />)
@@ -1182,16 +1124,12 @@ function EnTeteAnomalies() { return <div><h2 className="text-lg font-semibold">A
 /* ============================================================ IMPORT (4 étapes) ============================================================ */
 const ETAPES = ["Dépôt", "Correspondance", "Validation", "Profil"];
 // fichiers d'exemple servis depuis public/exemples (générés par scripts/generer-exemples.mjs)
-const EXEMPLES_FICHIERS = [
-  { url: "/exemples/quincaillerie-ndar-juin-septembre-2026.xlsx", fichier: "quincaillerie-ndar-juin-septembre-2026.xlsx", libelle: "Excel · feuilles Ventes et Dépenses" },
-  { url: "/exemples/journal-caisse-juin-septembre-2026.csv", fichier: "journal-caisse-juin-septembre-2026.csv", libelle: "CSV · journal de caisse unique" },
-];
 const ROLES_FEUILLE = [["ventes", "Ventes (entrées)"], ["depenses", "Dépenses (sorties)"], ["journal", "Journal (entrées et sorties)"], ["ignorer", "Ignorer cette feuille"]];
 const LIBELLES_CHAMPS = { date: "Date", montant: "Montant", entree: "Entrées (montant)", sortie: "Sorties (montant)", sens: "Type d'opération", canal: "Canal de paiement", statut: "Statut (payé / impayé)", tiers: "Client / fournisseur", libelle: "Libellé", ref: "Référence unique" };
 const BOUTON_RETOUR = "inline-flex items-center gap-1 rounded-lg border px-4 py-2 text-sm font-medium";
 const BOUTON_SUITE = "inline-flex items-center gap-1 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-40";
 
-function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resultat, soldeSaisi, setSoldeSaisi, setEntreprise, erreur, onExemple, onExempleMensuel, onFichier, onReset, goVue }) {
+function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resultat, soldeSaisi, setSoldeSaisi, setEntreprise, erreur, onFichier, onReset, goVue }) {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
@@ -1200,23 +1138,15 @@ function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resul
           {i < 3 && <div className="h-px w-5 sm:w-8" style={{ background: C.hairline }} />}
         </React.Fragment>))}
       </div>
-      {etape === 0 && <Depot onFichier={onFichier} onExemple={onExemple} onExempleMensuel={onExempleMensuel} erreur={erreur} />}
+      {etape === 0 && <Depot onFichier={onFichier} erreur={erreur} />}
       {etape === 1 && source && <Correspondance source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} setEntreprise={setEntreprise} onBack={onReset} onNext={() => setEtape(2)} />}
       {etape === 2 && resultat && <Validation resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} onBack={() => setEtape(1)} onNext={() => setEtape(3)} />}
       {etape === 3 && resultat && <ProfilImport resultat={resultat} onBack={() => setEtape(2)} onReset={onReset} goVue={goVue} />}
     </div>
   );
 }
-function Depot({ onFichier, onExemple, onExempleMensuel, erreur }) {
+function Depot({ onFichier, erreur }) {
   const [drag, setDrag] = useState(false);
-  const { aujourdhui } = useAujourdhui();
-  const finEx = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth() - 1, 1), debutEx = new Date(finEx.getFullYear(), finEx.getMonth() - 3, 1);
-  const finNpm = new Date(2026, 8, 1); // NPM : juin réel, juillet → septembre 2026 simulés
-  const exemple = (onClick, Ic, couleur, titre, texte) => (
-    <button onClick={onClick} className="flex items-center gap-3 rounded-xl border bg-white p-4 text-left hover:bg-[#FAFBFA]" style={{ borderColor: C.hairline }}>
-      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg" style={{ background: "#F0F5F4" }}><Ic size={18} style={{ color: couleur }} /></div>
-      <div><div className="text-sm font-semibold">{titre}</div><div className="text-xs" style={{ color: C.muted }}>{texte}</div></div></button>
-  );
   return (
     <div className="space-y-4">
       <div><h2 className="text-lg font-semibold">Importez votre fichier de gestion</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>N'importe quel fichier Excel ou CSV contenant une colonne de date : une feuille ventes et une feuille dépenses, un journal de caisse, ou une feuille par mois. VIGIE répertorie tous les mois et analyse leur évolution.</p></div>
@@ -1226,16 +1156,7 @@ function Depot({ onFichier, onExemple, onExempleMensuel, erreur }) {
         <div className="mt-1 text-xs" style={{ color: C.muted }}>ou cliquez pour parcourir · .xlsx, .xlsm, .xls, .csv, .txt</div>
         <input type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt" className="hidden" onChange={(e) => { if (e.target.files[0]) onFichier(e.target.files[0]); e.target.value = ""; }} /></label>
       {erreur && <div className="flex items-start gap-2 rounded-lg p-3 text-sm" style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: C.rouge }}><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {erreur}</div>}
-      <div className="flex items-center gap-3"><div className="h-px flex-1" style={{ background: C.hairline }} /><span className="text-xs" style={{ color: C.muted }}>ou essayez un exemple</span><div className="h-px flex-1" style={{ background: C.hairline }} /></div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {exemple(onExempleMensuel, Activity, C.rouge, "4 mois, en dégradation", `Quincaillerie Ndar · ${libelleMois(cleMois(debutEx < new Date(2026, 5, 1) ? new Date(2026, 5, 1) : debutEx))} → ${libelleMois(cleMois(finEx < finNpm ? finNpm : finEx))}`)}
-        {exemple(() => onExemple(true), FileSpreadsheet, C.teal, "4 mois, situation saine", "NPM Multiservices · avec rapprochement de juin")}
-        {exemple(() => onExemple(false), Table2, C.ambre, "4 mois, sans rapprochement", "NPM Multiservices · ventes + dépenses")}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: C.muted }}>
-        <span>Télécharger les fichiers d'exemple pour tester l'import :</span>
-        {EXEMPLES_FICHIERS.map((x) => <a key={x.url} href={x.url} download={x.fichier} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.teal }}><Download size={12} /> {x.libelle}</a>)}
-      </div>
+      <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#F0F5F4", color: C.muted }}>Vos données ne quittent votre navigateur qu'une fois l'import validé ; elles sont alors enregistrées de façon sécurisée dans votre espace.</div>
     </div>
   );
 }
@@ -1585,13 +1506,13 @@ function Tresorerie({ profil: p, moisCourant, nbMois, temps }) {
 }
 
 /* ============================================================ PME : RAPPROCHEMENT (conditionnel) ============================================================ */
-function Rapprochement({ hasReleve, recon, releveAjoute, onExempleReleve, moisCourant, connecteurs = [], banqueEtat = {}, onConnecter, onSync, onDeconnecter }) {
+function Rapprochement({ hasReleve, recon, releveAjoute, releveErreur, onReleveFichier, moisCourant }) {
   const { court } = useMontants();
-  const connecteurPanel = <ConnecteursAPI connecteurs={connecteurs} moisCourant={moisCourant} banqueEtat={banqueEtat} onConnecter={onConnecter} onSync={onSync} onDeconnecter={onDeconnecter} />;
+  const relevePanel = <ReleveImport onFichier={onReleveFichier} erreur={releveErreur} moisCourant={moisCourant} />;
   // Branche A : rapprochement présent dans le fichier
   if (hasReleve) {
     if (recon.detecteSansDetail) {
-      return (<div className="space-y-4"><EnTeteRappro /><Carte className="flex items-start gap-3 p-5"><CheckCircle2 size={18} style={{ color: C.vert, marginTop: 1 }} /><div className="text-sm"><span className="font-semibold">Rapprochement détecté dans votre fichier.</span></div></Carte>{connecteurPanel}</div>);
+      return (<div className="space-y-4"><EnTeteRappro /><Carte className="flex items-start gap-3 p-5"><CheckCircle2 size={18} style={{ color: C.vert, marginTop: 1 }} /><div className="text-sm"><span className="font-semibold">Rapprochement détecté dans votre fichier.</span></div></Carte>{relevePanel}{releveAjoute && <ResultatRappro r={releveAjoute} />}</div>);
     }
     const totC = recon.comptes.reduce((a, c) => a + c.comptable, 0), totR = recon.comptes.reduce((a, c) => a + c.releve, 0);
     return (
@@ -1626,26 +1547,43 @@ function Rapprochement({ hasReleve, recon, releveAjoute, onExempleReleve, moisCo
               </div>); })}
           </div>
         </Carte>
-        {connecteurPanel}
+        {relevePanel}
+        {releveAjoute && <ResultatRappro r={releveAjoute} />}
       </div>
     );
   }
 
-  // Branche B : pas de rapprochement dans le fichier → connecteur réel, ou aperçu de démonstration
+  // Branche B : pas de rapprochement dans le fichier → import d'un relevé wallet/banque
   return (
     <div className="space-y-5">
       <EnTeteRappro />
-      {connecteurPanel}
-      {!releveAjoute ? (
-        <Carte className="flex flex-col items-center p-8 text-center">
-          <GitCompareArrows size={30} style={{ color: C.ambre }} />
-          <div className="mt-3 text-sm font-semibold">Voir un exemple de rapprochement</div>
-          <div className="mt-1 max-w-md text-sm" style={{ color: C.muted }}>Pas encore de source connectée ? Générez un aperçu à partir de vos encaissements du mois pour comprendre comment VIGIE détecte les écarts.</div>
-          <button onClick={onExempleReleve} className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: C.ink }}><Plus size={15} /> Générer un aperçu (données simulées)</button>
-          <div className="mt-2 text-[11px]" style={{ color: C.muted }}>Aperçu pédagogique — ce n'est pas un relevé réel.</div>
-        </Carte>
-      ) : <ResultatRappro r={releveAjoute} />}
+      {relevePanel}
+      {releveAjoute && <ResultatRappro r={releveAjoute} />}
     </div>
+  );
+}
+
+/* ---------- import d'un relevé réel (Wave / Orange Money / MTN / banque) ----------
+   Le PME exporte son relevé (CSV ou Excel) depuis son appli mobile money ou son
+   espace bancaire, puis le dépose ici. VIGIE en extrait les encaissements et les
+   rapproche de la comptabilité du mois. Aucun secret, aucun connecteur tiers requis.
+   (Le connecteur automatique CinetPay reste câblé — voir ConnecteursAPI — et sera
+   activé plus tard.) */
+function ReleveImport({ onFichier, erreur, moisCourant }) {
+  const [drag, setDrag] = useState(false);
+  return (
+    <Carte className="p-5">
+      <div className="flex items-start gap-3"><FileSpreadsheet size={18} className="mt-0.5 shrink-0" style={{ color: C.teal }} />
+        <div><div className="text-sm font-semibold">Importer un relevé pour le rapprochement</div>
+          <div className="mt-0.5 text-xs" style={{ color: C.muted }}>Déposez le relevé exporté (CSV ou Excel) de votre Wave, Orange Money, MTN MoMo ou de votre banque. VIGIE en lit les encaissements et les rapproche de votre comptabilité du mois ({moisCourant ? libelleMois(moisCourant, true) : "en cours"}).</div></div>
+      </div>
+      <label onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files[0]) onFichier(e.dataTransfer.files[0]); }}
+        className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center" style={{ borderColor: drag ? C.teal : C.hairline, background: drag ? "#F0F5F4" : "#fff" }}>
+        <UploadCloud size={26} style={{ color: C.teal }} /><div className="mt-2 text-sm font-semibold">Glissez-déposez le relevé ici</div>
+        <div className="mt-1 text-xs" style={{ color: C.muted }}>ou cliquez pour parcourir · .xlsx, .xls, .csv, .txt</div>
+        <input type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt" className="hidden" onChange={(e) => { if (e.target.files[0]) onFichier(e.target.files[0]); e.target.value = ""; }} /></label>
+      {erreur && <div className="mt-3 flex items-start gap-2 rounded-lg p-2.5 text-[11px] leading-relaxed" style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B" }}><AlertTriangle size={13} className="mt-0.5 shrink-0" /> {erreur}</div>}
+    </Carte>
   );
 }
 /* ---------- connecteurs RÉELS : banque / mobile money via backend sécurisé ----------

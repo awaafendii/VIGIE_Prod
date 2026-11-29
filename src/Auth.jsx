@@ -1,12 +1,12 @@
 /* ============================================================
    VIGIE — portail d'accès à l'application
    ------------------------------------------------------------
-   • Auth NON configurée (pas de Supabase) : rend l'application telle
-     quelle, en mode démonstration — rien n'est supprimé.
-   • Auth configurée : exige une identité avant d'ouvrir l'application.
-     Le périmètre (PME / institution) viendra des organisations réelles
-     renvoyées par le serveur (phases suivantes) ; ici, on garantit déjà
-     qu'on n'entre pas dans l'application sans compte vérifié.
+   Accès RÉEL uniquement (plus de mode démonstration) :
+   • Auth NON configurée (variables Supabase absentes) : l'application
+     ne s'ouvre pas — un écran « service non configuré » s'affiche.
+   • Auth configurée : une identité vérifiée est exigée avant d'ouvrir
+     l'application. Le périmètre (PME / institution) vient des
+     organisations réelles renvoyées par le serveur.
    ============================================================ */
 import { useState } from "react";
 import App from "./App.jsx";
@@ -15,9 +15,9 @@ import { authDisponible, useSession, connexion, deconnexion } from "./auth.js";
 const C = { ink: "#0E1B2C", canvas: "#F5F6F4", teal: "#0F766E", muted: "#5B6472", hairline: "#E3E6E2", rouge: "#B91C1C" };
 
 export default function AppGate() {
-  const session = useSession(); // toujours appelé (hook inconditionnel) ; no-op si auth désactivée
+  const session = useSession(); // toujours appelé (hook inconditionnel)
 
-  if (!authDisponible) return <App />;                 // mode démo inchangé
+  if (!authDisponible) return <NonConfigure />;        // réel obligatoire : pas de repli démo
   if (session.chargement) return <Ecran>Chargement de votre session…</Ecran>;
   if (!session.utilisateur) return <LoginScreen />;
 
@@ -31,6 +31,20 @@ export default function AppGate() {
 
 function Ecran({ children }) {
   return <div className="grid min-h-full place-items-center p-6 text-sm" style={{ background: C.canvas, color: C.muted }}>{children}</div>;
+}
+
+// Variables Supabase absentes : l'application réelle ne peut pas démarrer.
+// (Message sobre, sans repli sur des données de démonstration.)
+function NonConfigure() {
+  return (
+    <div className="grid min-h-full place-items-center p-6" style={{ background: C.canvas }}>
+      <div className="w-full max-w-sm rounded-2xl border bg-white p-6 text-center shadow-sm" style={{ borderColor: C.hairline }}>
+        <div className="text-lg font-bold" style={{ color: C.ink }}>VIGIE</div>
+        <p className="mt-2 text-sm" style={{ color: C.muted }}>Le service n'est pas encore configuré sur ce déploiement.</p>
+        <p className="mt-2 text-xs" style={{ color: C.muted }}>Variables <code>VITE_SUPABASE_URL</code> et <code>VITE_SUPABASE_ANON_KEY</code> requises. Contactez l'administration VIGIE.</p>
+      </div>
+    </div>
+  );
 }
 
 function SessionChip({ session }) {
