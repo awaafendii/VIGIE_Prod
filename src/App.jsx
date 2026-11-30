@@ -503,7 +503,7 @@ export default function App({ session } = {}) {
               : pmeVue === "anomalies" ? (importe ? <Anomalies resultat={resultat} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "recommandations" ? (compteReel && orgPME ? <RecommandationsReelles org={orgPME} goVue={setPmeVue} /> : importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
                 : (importe ? <Financement profil={profil} histo={vedette.histo} goVue={setPmeVue} institutions={INSTITUTIONS} partages={partages} setPartages={setPartages} valides={valides} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-        ) : instReel ? <EspaceInstitutionReel org={orgINST} />
+        ) : instReel ? <EspaceInstitutionReel org={orgINST} setDeviseSource={setDeviseSource} setDevise={setDevise} />
           : <InstitutionVide onPME={() => setEspace("pme")} />}
       </main>
 
@@ -557,7 +557,7 @@ function InstitutionVide({ onPME }) {
   return <Vide icone={Landmark} titre="Aucune institution rattachée à votre compte" texte="Votre compte n'est membre d'aucune organisation de type institution. Si vous gérez une PME, revenez à l'espace PME." action="Aller à l'espace PME" onAction={onPME} />;
 }
 
-function EspaceInstitutionReel({ org }) {
+function EspaceInstitutionReel({ org, setDeviseSource, setDevise }) {
   const [liste, setListe] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [sel, setSel] = useState(null);
@@ -569,6 +569,10 @@ function EspaceInstitutionReel({ org }) {
       .catch((e) => { if (vivant) { setErreur(e.message || "Lecture impossible."); setListe([]); } });
     return () => { vivant = false; };
   }, [org.id]);
+
+  // L'institution voit chaque PME dans la devise de CETTE PME : la devise source
+  // suit la PME ouverte, pour que le sélecteur d'affichage convertisse correctement.
+  useEffect(() => { const d = sel?.devise || "XOF"; setDeviseSource(d); setDevise(d); }, [sel, setDeviseSource, setDevise]);
 
   if (sel) return <FichePmeReelle institutionId={org.id} pme={sel} onBack={() => setSel(null)} />;
 
@@ -614,6 +618,7 @@ function EspaceInstitutionReel({ org }) {
 }
 
 function FichePmeReelle({ institutionId, pme, onBack }) {
+  const { montant } = useMontants(); // formate dans la devise d'affichage, convertie depuis la devise de la PME (devise source = pme.devise)
   const [data, setData] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [alertes, setAlertes] = useState([]);
@@ -653,7 +658,7 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
       {dernier && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Stat libelle="Score" valeur={`${dernier.score ?? "—"} /100`} />
-          <Stat libelle="Trésorerie disponible" valeur={fmtMontant(snap.disponible, pme.devise || "XOF")} />
+          <Stat libelle="Trésorerie disponible" valeur={snap.disponible != null ? montant(snap.disponible) : "—"} />
           <Stat libelle="Jours de trésorerie" valeur={snap.joursTreso != null ? `${snap.joursTreso} j` : "—"} />
         </div>
       )}
