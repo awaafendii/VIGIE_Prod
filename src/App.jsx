@@ -540,7 +540,9 @@ function PromptImport({ goImport }) { return <Vide icone={UploadCloud} titre="Im
    l'ayant explicitement autorisée, et uniquement ce que l'évaluation
    officielle expose (score, état, période, instantané).
    ============================================================ */
-const fmtMontantFCFA = (n) => (n == null ? "—" : `${new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0))} FCFA`);
+// Montant dans la devise donnée (1:1 — on affiche la valeur telle quelle avec le bon symbole). Défaut XOF/FCFA.
+const fmtMontant = (n, code = "XOF") => (n == null ? "—" : `${new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0))} ${(DEVISES[code] && DEVISES[code].sym) || "FCFA"}`);
+const fmtMontantFCFA = (n) => fmtMontant(n, "XOF");
 const ETAT_STYLE = {
   "Sain": { bg: "#ECFDF5", c: "#047857" },
   "Vigilance": { bg: "#FFFBEB", c: "#B45309" },
@@ -651,7 +653,7 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
       {dernier && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Stat libelle="Score" valeur={`${dernier.score ?? "—"} /100`} />
-          <Stat libelle="Trésorerie disponible" valeur={fmtMontantFCFA(snap.disponible)} />
+          <Stat libelle="Trésorerie disponible" valeur={fmtMontant(snap.disponible, pme.devise || "XOF")} />
           <Stat libelle="Jours de trésorerie" valeur={snap.joursTreso != null ? `${snap.joursTreso} j` : "—"} />
         </div>
       )}

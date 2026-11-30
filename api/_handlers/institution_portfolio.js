@@ -28,7 +28,7 @@ export default async function handler(req, res) {
   const maintenant = new Date().toISOString();
   const g = await cli
     .from("data_access_grants")
-    .select("pme_org_id, scopes, expires_at, granted_at, organizations:pme_org_id (id, name)")
+    .select("pme_org_id, scopes, expires_at, granted_at, organizations:pme_org_id (id, name, currency)")
     .eq("institution_org_id", institutionOrgId)
     .eq("status", "active")
     .contains("scopes", ["assessments"]);
@@ -55,6 +55,7 @@ export default async function handler(req, res) {
     pme.push({
       pmeOrgId: row.pme_org_id,
       nom: row.organizations?.name || "PME",
+      devise: row.organizations?.currency || null,
       scopes: row.scopes,
       depuis: row.granted_at,
       expire: row.expires_at || null,
