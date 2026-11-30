@@ -57,3 +57,9 @@ export async function listerRecommandations(orgId) {
 export async function envoyerRecommandation(payload) {
   return lire(await fetchAuth("/api/recommendations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }));
 }
+
+// Évènement de la PME sur une recommandation : { recommendationId, event, payload? }
+// event ∈ 'read' | 'reply' | 'action_done'. Renvoie { ok: true }.
+export async function evenementRecommandation({ recommendationId, event, payload }) {
+  return lire(await fetchAuth("/api/recommendations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recommendationId, event, payload }) }));
+}

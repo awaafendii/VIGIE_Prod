@@ -3,7 +3,7 @@ import { lireClasseur, rolesAuto, autoMap, CHAMPS_ROLE, manquants, extraireFeuil
 import { exporterAnalysePME } from "./export.js";
 import { usePersistant, ORG_DEFAUT, redimensionnerImage, MOIS_NOMS, SAISONS_PRESETS, saisonVide, FOURNISSEURS, trouverFournisseur } from "./reglages.js";
 import { listerConnexions, demarrerConnexion, recupererReleve, deconnecterSource, lireRetourOAuth, messageErreur, ErreurBanque } from "./banque.js";
-import { empreinteFichier, enregistrerImport, lireTransactions, listerRecommandations, envoyerRecommandation } from "./finance.js";
+import { empreinteFichier, enregistrerImport, lireTransactions, listerRecommandations, envoyerRecommandation, evenementRecommandation } from "./finance.js";
 import { authDisponible } from "./auth.js";
 import { listerInstitutions, listerAutorisations, accorderAcces, revoquerAcces, portefeuilleInstitution, pmeAutorisee, SCOPES as SCOPES_PARTAGE, SCOPE_LABEL } from "./consent.js";
 import { listerIntegrations, enregistrerIntegration, revoquerIntegration } from "./integrations.js";
@@ -737,9 +737,10 @@ function BlocRecommandationsInstitution({ institutionId, pme, assessmentId }) {
         : (
           <div className="mt-3 space-y-2">{envois.map((r) => (
             <div key={r.id} className="rounded-xl border bg-white p-3" style={{ borderColor: C.hairline }}>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]"><NiveauChip niveau={NIVEAUX[r.level] ? r.level : "Conseil"} /><span style={{ color: C.muted }}>{dateFR(r.sent_at)}</span></div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]"><NiveauChip niveau={NIVEAUX[r.level] ? r.level : "Conseil"} /><span style={{ color: C.muted }}>{dateFR(r.sent_at)}</span>{r.status && r.status !== "sent" && <span className="rounded-full px-1.5 py-0.5 text-[10px] font-bold" style={{ background: "#F0F5F4", color: C.teal }}>{STATUT_RECO[r.status] || r.status}</span>}</div>
               <div className="mt-1 text-sm font-semibold" style={{ color: C.ink }}>{r.title || "Sans titre"}</div>
               {r.body && <p className="mt-1 whitespace-pre-line text-[13px]" style={{ color: C.muted }}>{r.body}</p>}
+              {(() => { const rep = [...(r.events || [])].reverse().find((e) => e.event === "reply"); return rep ? (<div className="mt-2 rounded-lg p-2 text-[12px]" style={{ background: C.canvas }}><span className="font-semibold" style={{ color: C.ink }}>Réponse de la PME</span>{rep.payload?.texte && <p className="mt-0.5 whitespace-pre-line" style={{ color: C.muted }}>{rep.payload.texte}</p>}</div>) : null; })()}
             </div>))}</div>
         )}
     </div>
@@ -1971,29 +1972,43 @@ function CarteNotif({ n, apercu = false, onLire, onRepondre, onCocher, goVue, le
 }
 
 /* ---------- PME : recommandations RÉELLES (via /api/recommendations) ---------- */
-// Adapte une recommandation du serveur à la forme attendue par CarteNotif.
+const STATUT_RECO = { sent: "Envoyée", read: "Lue", replied: "Réponse reçue", closed: "Résolue" };
+// Adapte une recommandation du serveur (avec ses events) à la forme CarteNotif.
 function recoVersNotif(r) {
   const niveau = NIVEAUX[r.level] ? r.level : "Conseil";
   const actions = Array.isArray(r.actions)
     ? r.actions.map((a) => (typeof a === "string" ? { texte: a, fait: false } : { texte: a.texte || a.text || "", fait: !!a.fait }))
     : [];
-  return { id: r.id, instNom: r.institution_name || "Institution partenaire", niveau, titre: r.title || "", message: r.body || "", actions, points: [], delai: null, envoyeLe: r.sent_at ? new Date(r.sent_at) : new Date(), statut: "Lue", reponse: null };
+  const events = Array.isArray(r.events) ? r.events : [];
+  const rep = [...events].reverse().find((e) => e.event === "reply");
+  const reponse = rep ? { type: rep.payload?.type || "autre", texte: rep.payload?.texte || "", le: rep.at ? new Date(rep.at) : new Date() } : null;
+  return { id: r.id, instNom: r.institution_name || "Institution partenaire", niveau, titre: r.title || "", message: r.body || "", actions, points: [], delai: null, envoyeLe: r.sent_at ? new Date(r.sent_at) : new Date(), statut: STATUT_RECO[r.status] || "Lue", reponse };
 }
 function RecommandationsReelles({ org, goVue }) {
   const [recos, setRecos] = useState(null);
   const [erreur, setErreur] = useState(null);
-  useEffect(() => {
+  const charger = useCallback(() => {
     let vivant = true;
     listerRecommandations(org.id)
       .then((r) => { if (vivant) setRecos((r.recommendations || []).map(recoVersNotif)); })
       .catch((e) => { if (vivant) { setErreur(e.message || "Lecture impossible."); setRecos([]); } });
     return () => { vivant = false; };
   }, [org.id]);
+  useEffect(charger, [charger]);
+
+  const onLire = (id) => { evenementRecommandation({ recommendationId: id, event: "read" }).then(charger).catch(() => {}); };
+  const onRepondre = (id, type, texte) => { evenementRecommandation({ recommendationId: id, event: "reply", payload: { type, texte } }).then(charger).catch((e) => setErreur(e.message || "Envoi impossible.")); };
+  const onCocher = (id, i) => {
+    const n = (recos || []).find((x) => x.id === id);
+    const fait = !(n && n.actions[i] && n.actions[i].fait);
+    evenementRecommandation({ recommendationId: id, event: "action_done", payload: { index: i, fait } }).then(charger).catch(() => {});
+  };
+
   if (recos == null) return <div className="text-sm" style={{ color: C.muted }}>Chargement…</div>;
   return (
     <>
       {erreur && <div className="mb-4 rounded-lg px-3 py-2 text-xs" style={{ background: "#FEF2F2", color: C.rouge }}>{erreur}</div>}
-      <Recommandations notifs={recos} goVue={goVue} lectureSeule />
+      <Recommandations notifs={recos} goVue={goVue} onLire={onLire} onRepondre={onRepondre} onCocher={onCocher} />
     </>
   );
 }

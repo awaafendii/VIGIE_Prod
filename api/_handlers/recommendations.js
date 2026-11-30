@@ -5,6 +5,9 @@
    POST { pmeOrgId, institutionOrgId, assessmentId?, title, body, actions, level }
         : l'auteur doit être membre de l'INSTITUTION avec un rôle habilité.
           Crée la recommandation + un évènement 'sent' (historisé).
+   POST { recommendationId, event, payload? }
+        : évènement de la PME destinataire (event ∈ read | reply | action_done).
+          Met à jour le statut / l'état des actions + historise l'évènement.
    ============================================================ */
 import { json } from "../_lib/securite.js";
 import { configured } from "../_lib/db.js";
@@ -42,12 +45,49 @@ export default async function handler(req, res) {
       const { data: orgs } = await client().from("organizations").select("id, name").in("id", ids);
       noms = Object.fromEntries((orgs || []).map((o) => [o.id, o.name]));
     }
-    const enrichi = (data || []).map((r) => ({ ...r, pme_name: noms[r.pme_org_id] || null, institution_name: noms[r.institution_org_id] || null }));
+    // Événements (lu / réponse / action cochée) — RLS : parties concernées.
+    let evs = {};
+    if (data && data.length) {
+      const { data: events } = await cli.from("recommendation_events")
+        .select("recommendation_id, event, payload, at")
+        .in("recommendation_id", data.map((r) => r.id))
+        .order("at", { ascending: true });
+      (events || []).forEach((e) => { (evs[e.recommendation_id] = evs[e.recommendation_id] || []).push(e); });
+    }
+    const enrichi = (data || []).map((r) => ({ ...r, pme_name: noms[r.pme_org_id] || null, institution_name: noms[r.institution_org_id] || null, events: evs[r.id] || [] }));
     return json(res, 200, { recommendations: enrichi });
   }
 
   if (req.method === "POST") {
     const b = await corps(req);
+
+    // --- Évènement PME sur une recommandation existante (lu / réponse / action) ---
+    if (b.recommendationId) {
+      const { recommendationId, event, payload } = b;
+      const EVENTS = ["read", "reply", "action_done"];
+      if (!EVENTS.includes(event)) return json(res, 400, { erreur: "event" });
+      const cli = client();
+      const { data: reco, error: eReco } = await cli.from("recommendations")
+        .select("id, pme_org_id, institution_org_id, actions, status").eq("id", recommendationId).single();
+      if (eReco || !reco) return json(res, 404, { erreur: "introuvable" });
+      // Les évènements read/reply/action sont des actions de la PME destinataire.
+      if (!(await membre(u.id, reco.pme_org_id))) return json(res, 403, { erreur: "acces" });
+      if (event === "read") {
+        if (reco.status === "sent") await cli.from("recommendations").update({ status: "read" }).eq("id", recommendationId);
+      } else if (event === "reply") {
+        await cli.from("recommendations").update({ status: "replied" }).eq("id", recommendationId);
+      } else if (event === "action_done") {
+        const arr = Array.isArray(reco.actions) ? reco.actions.map((a) => (typeof a === "string" ? { texte: a, fait: false } : { texte: a.texte || a.text || "", fait: !!a.fait })) : [];
+        if (payload && Number.isInteger(payload.index) && arr[payload.index]) {
+          arr[payload.index].fait = !!payload.fait;
+          await cli.from("recommendations").update({ actions: arr }).eq("id", recommendationId);
+        }
+      }
+      await cli.from("recommendation_events").insert({ recommendation_id: recommendationId, actor_user: u.id, event, payload: payload || null });
+      await journaliser(req, { actorUser: u.id, actorOrg: reco.pme_org_id, action: `recommendation.${event}`, targetOrg: reco.institution_org_id, targetType: "recommendation", targetId: recommendationId });
+      return json(res, 200, { ok: true });
+    }
+
     const { pmeOrgId, institutionOrgId, assessmentId, title, body, actions, level } = b;
     if (!pmeOrgId || !institutionOrgId || !title) return json(res, 400, { erreur: "payload" });
     const m = await membre(u.id, institutionOrgId, ROLES_INST);
