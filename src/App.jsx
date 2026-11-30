@@ -393,7 +393,18 @@ export default function App({ session } = {}) {
   const modelesInst = useMemo(() => ({ ...MODELES_DEFAUT, ...(modeles[instActive] || {}) }), [modeles, instActive]);
   const notifsInst = useMemo(() => notifs.filter((n) => n.inst === instActive), [notifs, instActive]);
   const notifsPME = useMemo(() => notifs.filter((n) => n.empId === 0), [notifs]);
-  const nonLues = notifsPME.filter((n) => n.statut === "Envoyée").length;
+  // Badge cloche : en mode réel, compte les recommandations non lues (status 'sent')
+  // du côté PME ; rafraîchi au changement d'onglet (après lecture, le compte retombe).
+  const [nonLuesReel, setNonLuesReel] = useState(0);
+  useEffect(() => {
+    if (!(compteReel && orgPME)) { setNonLuesReel(0); return; }
+    let vivant = true;
+    listerRecommandations(orgPME.id)
+      .then((r) => { if (vivant) setNonLuesReel((r.recommendations || []).filter((x) => x.pme_org_id === orgPME.id && x.status === "sent").length); })
+      .catch(() => {});
+    return () => { vivant = false; };
+  }, [compteReel, orgPME, pmeVue]);
+  const nonLues = (compteReel && orgPME) ? nonLuesReel : notifsPME.filter((n) => n.statut === "Envoyée").length;
   const reponsesAttente = notifsInst.filter((n) => n.statut === "Réponse reçue").length;
   const majNotif = (id, f) => setNotifs((ns) => ns.map((n) => (n.id === id ? f(n) : n)));
   const etape = (n, statut, par) => ({ ...n, statut, historique: [...n.historique, { statut, le: new Date(), par }] });
@@ -423,7 +434,7 @@ export default function App({ session } = {}) {
           <div className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs" style={{ background: "#1C2E44", color: "#9AA7B8" }} title="Date et heure actuelles : alertes, prévisions et contrôles sont calculés par rapport à elles">
             <CalendarDays size={14} /><span className="font-semibold text-white">{maintenant.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><span className="hidden sm:inline">· {maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
           </div>
-          {espace === "pme" && importe && (
+          {espace === "pme" && (importe || nonLues > 0) && (
             <button onClick={() => { setVueReglages(false); setPmeVue("recommandations"); }} aria-label={nonLues ? `${nonLues} recommandation(s) non lue(s)` : "Recommandations"} className="relative grid h-8 w-8 place-items-center rounded-lg" style={{ background: "#1C2E44" }}>
               <Bell size={15} style={{ color: nonLues ? "#fff" : "#9AA7B8" }} />
               {nonLues > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-bold text-white" style={{ background: C.rouge }}>{nonLues}</span>}
