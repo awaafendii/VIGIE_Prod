@@ -176,7 +176,7 @@ export function detecterDevise(feuilles = []) {
 // ventes (entrées), dépenses (sorties), journal (entrées et sorties) ou ignorer
 export function rolesAuto(feuilles) {
   const r = {};
-  feuilles.forEach((f) => { const n = norm(f.nom); r[f.nom] = /(rappro|releve|lettr|synthese|resume|bilan)/.test(n) ? "ignorer" : /(vente|encaiss|recette|chiffre)/.test(n) ? "ventes" : /(depense|achat|charge|decaiss|fournisseur)/.test(n) ? "depenses" : null; });
+  feuilles.forEach((f) => { const n = norm(f.nom); r[f.nom] = /(rappro|releve|lettr|synthese|resume|bilan|mode.?emploi|parametre|notice|instruction|lisez|read.?me|accueil|sommaire|dashboard|tableau.?de.?bord|config|glossaire|legende|a propos|about|page.?de.?garde|couverture|menu)/.test(n) ? "ignorer" : /(vente|encaiss|recette|chiffre)/.test(n) ? "ventes" : /(depense|achat|charge|decaiss|fournisseur)/.test(n) ? "depenses" : null; });
   const nommees = Object.values(r).some((x) => x === "ventes" || x === "depenses");
   feuilles.forEach((f) => { if (r[f.nom] == null) r[f.nom] = nommees ? "ignorer" : "journal"; }); // ex. une feuille par mois
   return r;
