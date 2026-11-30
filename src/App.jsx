@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef, createContext, useContext } from "react";
-import { lireClasseur, rolesAuto, autoMap, CHAMPS_ROLE, manquants, extraireFeuille, analyserMois, diagnostiquer, libelleMois, finDuMois, nomDepuisFichier, parseMontant, SEUIL_ALERTE, CHUTE_ALERTE, CHUTE_PIC, situerDansLeTemps, decalerDates, debutJour, ajouterJoursA, ecartJours, relatif, SEUILS_FRAICHEUR, prevoirTresorerie, saisonDuMois, detecterAnomalies } from "./analyse.js";
+import { lireClasseur, rolesAuto, autoMap, CHAMPS_ROLE, manquants, extraireFeuille, analyserMois, diagnostiquer, libelleMois, finDuMois, nomDepuisFichier, parseMontant, SEUIL_ALERTE, CHUTE_ALERTE, CHUTE_PIC, situerDansLeTemps, decalerDates, debutJour, ajouterJoursA, ecartJours, relatif, SEUILS_FRAICHEUR, prevoirTresorerie, saisonDuMois, detecterAnomalies, detecterDevise } from "./analyse.js";
 import { exporterAnalysePME } from "./export.js";
 import { usePersistant, ORG_DEFAUT, redimensionnerImage, MOIS_NOMS, SAISONS_PRESETS, saisonVide, FOURNISSEURS, trouverFournisseur } from "./reglages.js";
 import { listerConnexions, demarrerConnexion, recupererReleve, deconnecterSource, lireRetourOAuth, messageErreur, ErreurBanque } from "./banque.js";
@@ -67,12 +67,17 @@ const DEVISES = {
   ZAR: { nom: "Rand sud-africain", sym: "ZAR", xof: 34.969 },
   KES: { nom: "Shilling kényan", sym: "KES", xof: 4.49 },
 };
-const GROUPES_DEVISES = [["Principales", ["XOF", "EUR", "USD", "GBP", "CHF", "CAD", "CNY"]], ["Afrique", ["GNF", "GMD", "MRU", "CVE", "NGN", "GHS", "MAD", "ZAR", "KES"]]];
+const GROUPES_DEVISES = [["Principales", ["XOF", "GNF", "EUR", "USD", "GBP", "CHF", "CAD", "CNY"]], ["Afrique", ["GMD", "MRU", "CVE", "NGN", "GHS", "MAD", "ZAR", "KES"]]];
 const nombre = (n, dec) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n);
 // montant : valeur complète (« 4 063 500 FCFA », « 6 194,72 € ») ; court : valeur abrégée (« 9,8 M », « 15 k € »)
-function formateurs(code) {
-  const d = DEVISES[code]; const dec = d.xof >= 40 ? 2 : 0; const unite = code === "XOF" ? "" : " " + d.sym;
-  return { montant: (n) => nombre(n / d.xof, dec) + " " + d.sym, court: (n) => abreger(n / d.xof) + unite };
+// code = devise d'affichage ; source = devise RÉELLE des montants du fichier.
+// Les montants sont stockés dans l'unité « source » : on convertit source -> code
+// (facteur 1 si on affiche dans la devise source → aucune double conversion).
+function formateurs(code, source = "XOF") {
+  const d = DEVISES[code] || DEVISES.XOF, src = DEVISES[source] || DEVISES.XOF;
+  const f = src.xof / d.xof; // 1 montant source -> f montants code
+  const dec = d.xof >= 40 ? 2 : 0; const unite = code === "XOF" ? "" : " " + d.sym;
+  return { montant: (n) => nombre(n * f, dec) + " " + d.sym, court: (n) => abreger(n * f) + unite };
 }
 function texteTaux(code) {
   const d = DEVISES[code]; const fmt = (x) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(x);
@@ -157,7 +162,9 @@ export default function App({ session } = {}) {
   const [impEtape, setImpEtape] = useState(0);
   const [releveAjoute, setReleveAjoute] = useState(null);
   const [releveErreur, setReleveErreur] = useState(null); // erreur d'import d'un relevé wallet/banque
-  const [devise, setDevise] = useState("XOF");
+  const [devise, setDevise] = useState("XOF");          // devise d'AFFICHAGE
+  const [deviseSource, setDeviseSource] = useState("XOF"); // devise RÉELLE des montants du fichier
+  const [deviseDetectee, setDeviseDetectee] = useState(null); // code détecté dans le fichier, ou null
   const [maintenant, setMaintenant] = useState(() => new Date());
   useEffect(() => { // horloge en temps réel (et resynchronisation au retour sur l'onglet)
     const maj = () => setMaintenant(new Date());
@@ -168,7 +175,7 @@ export default function App({ session } = {}) {
   const jour = maintenant.toDateString();
   const aujourdhui = useMemo(() => debutJour(maintenant), [jour]); // eslint-disable-line react-hooks/exhaustive-deps
   const horloge = useMemo(() => ({ maintenant, aujourdhui }), [maintenant, aujourdhui]);
-  const formats = useMemo(() => formateurs(devise), [devise]);
+  const formats = useMemo(() => formateurs(devise, deviseSource), [devise, deviseSource]);
   const [notifs, setNotifs] = useState([]); // recommandations envoyées, la plus récente en premier
   const [modeles, setModeles] = useState({}); // modèles modifiés, par institution
   const [branding, setBranding] = usePersistant("vigie.branding", ORG_DEFAUT); // nom + logo, PME et institutions
@@ -195,6 +202,9 @@ export default function App({ session } = {}) {
   const chargerSource = useCallback((src, solde = null) => {
     const r = rolesAuto(src.feuilles);
     setSource(src); setRoles(r); setMaps(Object.fromEntries(src.feuilles.map((f) => [f.nom, autoMap(f.colonnes, r[f.nom])])));
+    // Devise réelle du fichier : détectée (ex. « (GNF) »), sinon l'utilisateur la choisit à la Validation.
+    const dev = src.__persistees ? null : detecterDevise(src.feuilles);
+    setDeviseDetectee(dev); setDeviseSource(dev || "XOF"); setDevise(dev || "XOF");
     setSoldeSaisi(solde); setErreurImport(null); setReleveAjoute(null); setConnecteurs([]); setImpEtape(1);
     setEmpreinte(null); setPersistEtat(null); envoiRef.current = null; // nouvel import : on repart propre (un exemple reste non persisté)
   }, []);
@@ -473,17 +483,17 @@ export default function App({ session } = {}) {
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8">
         {espace === "pme" && compteReel && orgPME && !vueReglages && <BandeauAlertesPME org={orgPME} />}
-        {devise !== "XOF" && (
+        {devise !== deviseSource && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs" style={{ background: "#F0F5F4", border: `1px solid ${C.hairline}`, color: C.muted }}>
-            <span className="flex flex-wrap items-center gap-1.5"><Coins size={13} style={{ color: C.teal }} /> Montants affichés en <span className="font-semibold" style={{ color: C.ink }}>{DEVISES[devise].nom} ({DEVISES[devise].sym})</span> · {texteTaux(devise)} · {DEVISES[devise].fixe ? "parité fixe" : `taux indicatif du ${TAUX_DATE}`}</span>
-            <button onClick={() => setDevise("XOF")} className="font-semibold" style={{ color: C.teal }}>Revenir au FCFA</button>
+            <span className="flex flex-wrap items-center gap-1.5"><Coins size={13} style={{ color: C.teal }} /> Montants convertis de <span className="font-semibold" style={{ color: C.ink }}>{DEVISES[deviseSource].sym}</span> et affichés en <span className="font-semibold" style={{ color: C.ink }}>{DEVISES[devise].nom} ({DEVISES[devise].sym})</span> · {DEVISES[devise].fixe || DEVISES[deviseSource].fixe ? "parité fixe" : `taux indicatif du ${TAUX_DATE}`}</span>
+            <button onClick={() => setDevise(deviseSource)} className="font-semibold" style={{ color: C.teal }}>Revenir à {DEVISES[deviseSource].sym}</button>
           </div>
         )}
         {vueReglages ? <Reglages espace={espace} branding={branding} setBranding={setBranding} instActive={instActive} instNomBase={instNomBase} saisons={saisons} setSaisons={setSaisons} onClose={() => setVueReglages(false)} />
           : espace === "pme" ? (
           pmeVue === "partages" ? (compteReel && orgPME ? <Partages org={orgPME} /> : <PromptImport goImport={() => setPmeVue("import")} />)
           : pmeVue === "connecteurs" ? (compteReel && orgPME ? <Connecteurs org={orgPME} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-          : pmeVue === "import" ? <Import etape={impEtape} setEtape={setImpEtape} source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} setEntreprise={(nom) => setSource({ ...source, entreprise: nom })} erreur={erreurImport} onFichier={chargerFichier} onReset={() => { setSource(null); setImpEtape(0); setReleveAjoute(null); setErreurImport(null); }} goVue={setPmeVue} />
+          : pmeVue === "import" ? <Import etape={impEtape} setEtape={setImpEtape} source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} setEntreprise={(nom) => setSource({ ...source, entreprise: nom })} erreur={erreurImport} onFichier={chargerFichier} onReset={() => { setSource(null); setImpEtape(0); setReleveAjoute(null); setErreurImport(null); }} deviseSource={deviseSource} setDeviseSource={setDeviseSource} deviseDetectee={deviseDetectee} setDevise={setDevise} goVue={setPmeVue} />
             : pmeVue === "tresorerie" ? (importe ? <Tresorerie profil={profil} moisCourant={resultat.moisCourant} nbMois={resultat.mois.length} temps={temps} /> : <PromptImport goImport={() => setPmeVue("import")} />)
             : pmeVue === "analyse" ? (importe ? <AnalyseMensuelle resultat={resultat} entreprise={nomFocus} temps={temps} saisons={saisons} onReglages={() => setVueReglages(true)} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} releveErreur={releveErreur} onReleveFichier={chargerReleveRappro} moisCourant={resultat.moisCourant} org={compteReel && orgPME ? orgPME : null} /> : <PromptImport goImport={() => setPmeVue("import")} />)
@@ -1166,7 +1176,7 @@ const LIBELLES_CHAMPS = { date: "Date", montant: "Montant", entree: "Entrées (m
 const BOUTON_RETOUR = "inline-flex items-center gap-1 rounded-lg border px-4 py-2 text-sm font-medium";
 const BOUTON_SUITE = "inline-flex items-center gap-1 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-40";
 
-function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resultat, soldeSaisi, setSoldeSaisi, setEntreprise, erreur, onFichier, onReset, goVue }) {
+function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resultat, soldeSaisi, setSoldeSaisi, setEntreprise, erreur, onFichier, onReset, deviseSource, setDeviseSource, deviseDetectee, setDevise, goVue }) {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
@@ -1177,7 +1187,7 @@ function Import({ etape, setEtape, source, roles, setRoles, maps, setMaps, resul
       </div>
       {etape === 0 && <Depot onFichier={onFichier} erreur={erreur} />}
       {etape === 1 && source && <Correspondance source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} setEntreprise={setEntreprise} onBack={onReset} onNext={() => setEtape(2)} />}
-      {etape === 2 && resultat && <Validation resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} onBack={() => setEtape(1)} onNext={() => setEtape(3)} />}
+      {etape === 2 && resultat && <Validation resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} deviseSource={deviseSource} setDeviseSource={setDeviseSource} deviseDetectee={deviseDetectee} setDevise={setDevise} onBack={() => setEtape(1)} onNext={() => setEtape(3)} />}
       {etape === 3 && resultat && <ProfilImport resultat={resultat} onBack={() => setEtape(2)} onReset={onReset} goVue={goVue} />}
     </div>
   );
@@ -1262,7 +1272,7 @@ function Correspondance({ source, roles, setRoles, maps, setMaps, setEntreprise,
     </div>
   );
 }
-function Validation({ resultat, soldeSaisi, setSoldeSaisi, onBack, onNext }) {
+function Validation({ resultat, soldeSaisi, setSoldeSaisi, deviseSource, setDeviseSource, deviseDetectee, setDevise, onBack, onNext }) {
   const { montant } = useMontants();
   const { nbLignes, nbValides, rejets, mois, soldeDetecte } = resultat;
   const [texteSolde, setTexteSolde] = useState(soldeSaisi != null ? String(soldeSaisi) : "");
@@ -1282,6 +1292,17 @@ function Validation({ resultat, soldeSaisi, setSoldeSaisi, onBack, onNext }) {
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><div className="text-xs font-semibold" style={{ color: C.muted }}>Mois répertoriés</div>{mois.length > 0 && <div className="text-xs" style={{ color: C.muted }}>{mois.length} mois · {libelleMois(mois[0].cle)} → {libelleMois(mois[mois.length - 1].cle)}</div>}</div>
         {mois.length ? <div className="flex flex-wrap gap-1.5">{mois.map((m) => <span key={m.cle} className="rounded-full border px-2.5 py-1 text-xs" style={{ borderColor: m.nbOps ? C.hairline : "#FDE68A", background: m.nbOps ? "#fff" : "#FFFBEB", color: m.nbOps ? C.ink : C.ambre }}>{libelleMois(m.cle)} · {m.nbOps ? `${m.nbOps} op.` : "aucune opération"}</span>)}</div>
           : <div className="text-sm" style={{ color: C.rouge }}>Aucune opération retenue : revenez à la correspondance des colonnes.</div>}
+      </Carte>
+      <Carte className="p-4" style={deviseDetectee ? {} : { borderColor: "#FDE68A", background: "#FFFBEB" }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold" style={{ color: C.muted }}>Devise des montants du fichier</div>
+            <div className="mt-1 text-[11px]" style={{ color: deviseDetectee ? C.muted : C.ambre }}>{deviseDetectee ? `Détectée automatiquement dans votre fichier : ${DEVISES[deviseDetectee].nom} (${DEVISES[deviseDetectee].sym}). Changez-la si besoin.` : "Non détectée dans le fichier — choisissez la devise de vos montants pour une analyse juste."}</div>
+          </div>
+          <select value={deviseSource} onChange={(e) => { setDeviseSource(e.target.value); setDevise(e.target.value); }} aria-label="Devise des montants du fichier" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0F766E]" style={{ borderColor: C.hairline, color: C.ink }}>
+            {GROUPES_DEVISES.map(([groupe, codes]) => <optgroup key={groupe} label={groupe}>{codes.map((c) => <option key={c} value={c}>{DEVISES[c].sym} · {DEVISES[c].nom}</option>)}</optgroup>)}
+          </select>
+        </div>
       </Carte>
       <Carte className="p-4">
         <label className="block text-xs font-semibold" style={{ color: C.muted }}>Trésorerie disponible au début du fichier <span className="font-normal">(facultatif)</span>

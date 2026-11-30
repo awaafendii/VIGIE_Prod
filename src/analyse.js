@@ -80,7 +80,7 @@ const SYN = {
   date: ["date", "jour", "date operation", "date de l'operation", "date facture", "date valeur", "date de paiement"],
   entree: ["entree", "entrees", "encaissement", "encaissements", "recette", "recettes", "credit", "credits", "montant entree"],
   sortie: ["sortie", "sorties", "decaissement", "decaissements", "depense", "depenses", "debit", "debits", "montant sortie"],
-  montant: ["montant", "montant ttc", "ttc", "montant total", "total", "somme", "valeur", "prix total"],
+  montant: ["montant", "montant ttc", "ttc", "montant total", "total", "somme", "valeur", "prix total", "debit", "credit", "montant debite", "montant credite", "montant ht"],
   sens: ["type", "sens", "nature", "categorie", "type d'operation", "mouvement"],
   canal: ["mode", "mode de paiement", "moyen", "moyen de paiement", "canal", "paiement", "reglement", "mode de reglement"],
   statut: ["statut", "etat", "situation", "statut paiement"],
@@ -88,7 +88,7 @@ const SYN = {
   libelle: ["libelle", "produit", "designation", "description", "article", "objet", "motif", "libelle de l'operation"],
   ref: ["cle", "reference", "ref", "piece", "n° piece", "numero", "n°", "no"],
   // Feuilles facture/règlement : distinguer l'argent réellement mouvementé de la facturation.
-  montantRegle: ["montant regle", "montant paye", "montant encaisse", "montant du reglement", "montant reglement", "encaisse reel", "net regle"],
+  montantRegle: ["montant regle", "montant paye", "montant encaisse", "montant du reglement", "montant reglement", "encaisse reel", "net regle", "encaisse", "verse", "montant verse", "montant encaissee", "encaissee"],
   dateReglement: ["date dernier reglement", "date du dernier reglement", "date de reglement", "date reglement", "date du reglement", "date de paiement", "date paiement", "date d'encaissement", "date encaissement"],
   soldeRestant: ["solde restant", "reste a payer", "reste du", "restant du", "reliquat", "solde du"],
   echeance: ["date echeance", "echeance", "date d'echeance", "date limite de paiement"],
@@ -145,6 +145,32 @@ export function lireClasseur(buffer, nomFichier = "") {
   return { feuilles, nomsFeuilles: wb.SheetNames };
 }
 export const nomDepuisFichier = (n) => { const s = String(n).replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+/* ---------- détection automatique de la devise du fichier ----------
+   Cherche un code/symbole de devise dans les en-têtes (fort indice, ex.
+   « Montant (GNF) ») et dans les premières cellules. Retourne le code le
+   plus fréquent (parmi les devises connues de l'app), ou null si rien de
+   fiable — dans ce cas l'app demande à l'utilisateur de choisir. */
+const DEVISES_CONNUES = { xof: "XOF", fcfa: "XOF", cfa: "XOF", gnf: "GNF", eur: "EUR", euro: "EUR", "€": "EUR", usd: "USD", "us$": "USD", "$us": "USD", gbp: "GBP", "£": "GBP", chf: "CHF", cad: "CAD", cny: "CNY", "¥": "CNY", gmd: "GMD", mru: "MRU", cve: "CVE", ngn: "NGN", "₦": "NGN", ghs: "GHS", ghc: "GHS", mad: "MAD", dh: "MAD", zar: "ZAR", kes: "KES" };
+const MOTS_DEVISE = Object.keys(DEVISES_CONNUES).sort((a, b) => b.length - a.length);
+const echappe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function detecterDevise(feuilles = []) {
+  const compte = {};
+  const scan = (txt, poids) => {
+    const s = norm(txt);
+    if (!s) return;
+    for (const mot of MOTS_DEVISE) {
+      const b = /[a-z0-9]/.test(mot[0]) ? `(^|[^a-z0-9])${echappe(mot)}($|[^a-z0-9])` : echappe(mot);
+      if (new RegExp(b).test(s)) { const code = DEVISES_CONNUES[mot]; compte[code] = (compte[code] || 0) + poids; break; } // 1 code par cellule (le plus spécifique)
+    }
+  };
+  for (const f of feuilles) {
+    (f.colonnes || []).forEach((c) => scan(c, 4));                 // en-têtes : indice fort (ex. « (GNF) »)
+    (f.lignes || []).slice(0, 50).forEach((l) => Object.values(l).forEach((v) => { if (typeof v === "string") scan(v, 1); }));
+  }
+  const tri = Object.entries(compte).sort((a, b) => b[1] - a[1]);
+  return tri.length ? tri[0][0] : null;
+}
 
 /* ---------- rôle des feuilles et correspondance des colonnes ---------- */
 // ventes (entrées), dépenses (sorties), journal (entrées et sorties) ou ignorer
