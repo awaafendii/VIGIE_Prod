@@ -25,3 +25,12 @@ export async function enregistrerVersement({ orgId, providerRef, netAmount, fees
     body: JSON.stringify({ action: "record", orgId, providerRef, netAmount, fees, settledOn, integrationId }),
   })); // { settlement }
 }
+
+// Journalise (audit) l'exécution d'un rapprochement par import de relevé côté PME.
+// Ne persiste aucune transaction : trace auditée (période, taux, écarts) dans audit_logs.
+export async function journaliserRapprochement({ orgId, periode, taux, montantNonEnregistre, nbPaires, nbReleveOrphelins, nbComptaOrphelins, nbReleve, nbCompta }) {
+  return lire(await fetchAuth("/api/settlements", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "reconcile-log", orgId, periode, taux, montantNonEnregistre, nbPaires, nbReleveOrphelins, nbComptaOrphelins, nbReleve, nbCompta }),
+  })); // { ok: true }
+}

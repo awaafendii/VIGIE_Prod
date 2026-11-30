@@ -38,12 +38,26 @@ export default async function handler(req, res) {
   if (req.method === "POST") {
     const b = await corps(req);
     const action = b.action || "record";
-    if (action !== "record" && action !== "import") return json(res, 400, { erreur: "action" });
+    if (action !== "record" && action !== "import" && action !== "reconcile-log") return json(res, 400, { erreur: "action" });
 
     const { orgId } = b;
     if (!orgId) return json(res, 400, { erreur: "orgId" });
     const m = await membre(u.id, orgId);
     if (!m) return json(res, 403, { erreur: "acces" });
+
+    // Journalisation d'un rapprochement par import de relevé (audit seul, aucune
+    // écriture métier). Tout membre de la PME peut tracer son propre rapprochement.
+    if (action === "reconcile-log") {
+      const n = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+      await journaliser(req, { actorUser: u.id, actorOrg: orgId, action: "reconciliation.run", targetType: "reconciliation", payload: {
+        periode: typeof b.periode === "string" ? b.periode.slice(0, 7) : null,
+        taux: n(b.taux), montantNonEnregistre: n(b.montantNonEnregistre),
+        nbPaires: n(b.nbPaires), nbReleveOrphelins: n(b.nbReleveOrphelins), nbComptaOrphelins: n(b.nbComptaOrphelins),
+        nbReleve: n(b.nbReleve), nbCompta: n(b.nbCompta),
+      } });
+      return json(res, 200, { ok: true });
+    }
+
     if (!ROLES_ECRITURE.includes(m.role)) return json(res, 403, { erreur: "role", message: "Rôle insuffisant pour enregistrer un versement." });
     const cli = admin();
 

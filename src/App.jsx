@@ -8,7 +8,7 @@ import { authDisponible } from "./auth.js";
 import { listerInstitutions, listerAutorisations, accorderAcces, revoquerAcces, portefeuilleInstitution, pmeAutorisee, SCOPES as SCOPES_PARTAGE, SCOPE_LABEL } from "./consent.js";
 import { listerIntegrations, enregistrerIntegration, revoquerIntegration } from "./integrations.js";
 import { listerAlertes, acquitterAlerte } from "./alerts.js";
-import { lireRapprochement, enregistrerVersement } from "./settlements.js";
+import { lireRapprochement, enregistrerVersement, journaliserRapprochement } from "./settlements.js";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, Cell, ComposedChart, Line,
@@ -486,7 +486,7 @@ export default function App({ session } = {}) {
           : pmeVue === "import" ? <Import etape={impEtape} setEtape={setImpEtape} source={source} roles={roles} setRoles={setRoles} maps={maps} setMaps={setMaps} resultat={resultat} soldeSaisi={soldeSaisi} setSoldeSaisi={setSoldeSaisi} setEntreprise={(nom) => setSource({ ...source, entreprise: nom })} erreur={erreurImport} onFichier={chargerFichier} onReset={() => { setSource(null); setImpEtape(0); setReleveAjoute(null); setErreurImport(null); }} goVue={setPmeVue} />
             : pmeVue === "tresorerie" ? (importe ? <Tresorerie profil={profil} moisCourant={resultat.moisCourant} nbMois={resultat.mois.length} temps={temps} /> : <PromptImport goImport={() => setPmeVue("import")} />)
             : pmeVue === "analyse" ? (importe ? <AnalyseMensuelle resultat={resultat} entreprise={nomFocus} temps={temps} saisons={saisons} onReglages={() => setVueReglages(true)} /> : <PromptImport goImport={() => setPmeVue("import")} />)
-              : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} releveErreur={releveErreur} onReleveFichier={chargerReleveRappro} moisCourant={resultat.moisCourant} /> : <PromptImport goImport={() => setPmeVue("import")} />)
+              : pmeVue === "rapprochement" ? (importe ? <Rapprochement hasReleve={hasReleve} recon={source.recon} releveAjoute={releveAjoute} releveErreur={releveErreur} onReleveFichier={chargerReleveRappro} moisCourant={resultat.moisCourant} org={compteReel && orgPME ? orgPME : null} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "anomalies" ? (importe ? <Anomalies resultat={resultat} /> : <PromptImport goImport={() => setPmeVue("import")} />)
               : pmeVue === "recommandations" ? (compteReel && orgPME ? <RecommandationsReelles org={orgPME} goVue={setPmeVue} /> : importe ? <Recommandations notifs={notifsPME} onLire={lireNotif} onRepondre={repondreNotif} onCocher={cocherAction} goVue={setPmeVue} /> : <PromptImport goImport={() => setPmeVue("import")} />)
                 : (importe ? <Financement profil={profil} histo={vedette.histo} goVue={setPmeVue} institutions={INSTITUTIONS} partages={partages} setPartages={setPartages} valides={valides} /> : <PromptImport goImport={() => setPmeVue("import")} />)
@@ -1537,13 +1537,13 @@ function Tresorerie({ profil: p, moisCourant, nbMois, temps }) {
 }
 
 /* ============================================================ PME : RAPPROCHEMENT (conditionnel) ============================================================ */
-function Rapprochement({ hasReleve, recon, releveAjoute, releveErreur, onReleveFichier, moisCourant }) {
+function Rapprochement({ hasReleve, recon, releveAjoute, releveErreur, onReleveFichier, moisCourant, org }) {
   const { court } = useMontants();
   const relevePanel = <ReleveImport onFichier={onReleveFichier} erreur={releveErreur} moisCourant={moisCourant} />;
   // Branche A : rapprochement présent dans le fichier
   if (hasReleve) {
     if (recon.detecteSansDetail) {
-      return (<div className="space-y-4"><EnTeteRappro /><Carte className="flex items-start gap-3 p-5"><CheckCircle2 size={18} style={{ color: C.vert, marginTop: 1 }} /><div className="text-sm"><span className="font-semibold">Rapprochement détecté dans votre fichier.</span></div></Carte>{relevePanel}{releveAjoute && <ResultatRappro r={releveAjoute} />}</div>);
+      return (<div className="space-y-4"><EnTeteRappro /><Carte className="flex items-start gap-3 p-5"><CheckCircle2 size={18} style={{ color: C.vert, marginTop: 1 }} /><div className="text-sm"><span className="font-semibold">Rapprochement détecté dans votre fichier.</span></div></Carte>{relevePanel}{releveAjoute && <ResultatRappro r={releveAjoute} org={org} periode={moisCourant} />}</div>);
     }
     const totC = recon.comptes.reduce((a, c) => a + c.comptable, 0), totR = recon.comptes.reduce((a, c) => a + c.releve, 0);
     return (
@@ -1579,7 +1579,7 @@ function Rapprochement({ hasReleve, recon, releveAjoute, releveErreur, onReleveF
           </div>
         </Carte>
         {relevePanel}
-        {releveAjoute && <ResultatRappro r={releveAjoute} />}
+        {releveAjoute && <ResultatRappro r={releveAjoute} org={org} periode={moisCourant} />}
       </div>
     );
   }
@@ -1589,7 +1589,7 @@ function Rapprochement({ hasReleve, recon, releveAjoute, releveErreur, onReleveF
     <div className="space-y-5">
       <EnTeteRappro />
       {relevePanel}
-      {releveAjoute && <ResultatRappro r={releveAjoute} />}
+      {releveAjoute && <ResultatRappro r={releveAjoute} org={org} periode={moisCourant} />}
     </div>
   );
 }
@@ -1666,8 +1666,17 @@ function ConnecteursAPI({ connecteurs = [], moisCourant, banqueEtat = {}, onConn
   );
 }
 function EnTeteRappro() { return <div><h2 className="text-lg font-semibold">Rapprochement bancaire</h2></div>; }
-function ResultatRappro({ r }) {
+function ResultatRappro({ r, org, periode }) {
   const { montant, court } = useMontants();
+  const [etatJ, setEtatJ] = useState(null); // null | 'envoi' | 'ok' | 'err'
+  const journaliser = async () => {
+    if (!org || etatJ === "envoi") return;
+    setEtatJ("envoi");
+    try {
+      await journaliserRapprochement({ orgId: org.id, periode: periode || null, taux: r.taux, montantNonEnregistre: r.montantNonEnreg, nbPaires: r.paires.length, nbReleveOrphelins: r.releveOrphelins.length, nbComptaOrphelins: r.comptaOrphelins.length, nbReleve: r.nbReleve, nbCompta: r.nbCompta });
+      setEtatJ("ok");
+    } catch { setEtatJ("err"); }
+  };
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -1691,6 +1700,17 @@ function ResultatRappro({ r }) {
             </div>); })}
         </div>
       </Carte>
+      {org && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3" style={{ borderColor: C.hairline }}>
+          <div className="text-[12px]" style={{ color: C.muted }}>Conservez une trace auditée de ce rapprochement (période, taux, écarts) dans votre journal.</div>
+          {etatJ === "ok"
+            ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: C.vert }}><CheckCircle2 size={14} /> Rapprochement journalisé</span>
+            : <div className="flex items-center gap-2">
+                {etatJ === "err" && <span className="text-xs" style={{ color: C.rouge }}>Échec — réessayez.</span>}
+                <button onClick={journaliser} disabled={etatJ === "envoi"} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" style={{ background: C.ink }}><ShieldCheck size={14} /> {etatJ === "envoi" ? "Journalisation…" : "Journaliser ce rapprochement"}</button>
+              </div>}
+        </div>
+      )}
     </div>
   );
 }
