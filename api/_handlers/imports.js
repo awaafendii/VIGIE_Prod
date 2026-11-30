@@ -52,6 +52,9 @@ export default async function handler(req, res) {
 
     const cli = client();
     const r = await persistImport(cli, { orgId, uploadedBy: u.id, filename, fileHash, operations: ops, periodStart, periodEnd });
+    // Mémorise la devise des montants au niveau de l'organisation (relue à la connexion).
+    const dev = typeof b.currency === "string" && /^[A-Z]{3}$/.test(b.currency.trim()) ? b.currency.trim() : null;
+    if (dev) { try { await cli.from("organizations").update({ currency: dev }).eq("id", orgId); } catch { /* best effort */ } }
     const assessment = r.deja ? null : await evaluerEtHistoriser(cli, { orgId, batchId: r.batchId, computedBy: u.id });
     await journaliser(req, { actorUser: u.id, actorOrg: orgId, action: "import.persist", targetOrg: orgId, targetType: "import_batch", targetId: r.batchId, payload: { accepted: r.accepted, duplicates: r.duplicates, deja: r.deja } });
     return json(res, 200, { ...r, assessment });

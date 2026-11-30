@@ -35,7 +35,7 @@ export async function utilisateur(req) {
 export async function appartenances(userId) {
   const { data, error } = await admin()
     .from("organization_members")
-    .select("org_id, role, status, organizations(id, type, name, is_demo)")
+    .select("org_id, role, status, organizations(id, type, name, is_demo, currency)")
     .eq("user_id", userId)
     .eq("status", "active");
   if (error || !data) return [];
@@ -45,6 +45,7 @@ export async function appartenances(userId) {
     type: m.organizations?.type,
     nom: m.organizations?.name,
     demo: !!m.organizations?.is_demo,
+    devise: m.organizations?.currency || null,
   }));
 }
 

@@ -31,6 +31,6 @@ export default async function handler(req, res) {
 
   return json(res, 200, {
     utilisateur: { id: u.id, email: u.email },
-    organisations: orgs.map((o) => ({ id: o.orgId, type: o.type, nom: o.nom, role: o.role, demo: o.demo })),
+    organisations: orgs.map((o) => ({ id: o.orgId, type: o.type, nom: o.nom, role: o.role, demo: o.demo, devise: o.devise })),
   });
 }

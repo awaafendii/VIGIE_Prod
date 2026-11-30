@@ -176,6 +176,9 @@ export default function App({ session } = {}) {
   const aujourdhui = useMemo(() => debutJour(maintenant), [jour]); // eslint-disable-line react-hooks/exhaustive-deps
   const horloge = useMemo(() => ({ maintenant, aujourdhui }), [maintenant, aujourdhui]);
   const formats = useMemo(() => formateurs(devise, deviseSource), [devise, deviseSource]);
+  // Devise mémorisée de l'organisation (relue à la connexion) : réaffiche les données
+  // restaurées dans la bonne devise, jusqu'à ce qu'un nouvel import en détecte une autre.
+  useEffect(() => { if (orgPME?.devise) { setDeviseSource(orgPME.devise); setDevise(orgPME.devise); } }, [orgPME?.id, orgPME?.devise]);
   const [notifs, setNotifs] = useState([]); // recommandations envoyées, la plus récente en premier
   const [modeles, setModeles] = useState({}); // modèles modifiés, par institution
   const [branding, setBranding] = usePersistant("vigie.branding", ORG_DEFAUT); // nom + logo, PME et institutions
@@ -321,10 +324,10 @@ export default function App({ session } = {}) {
     envoiRef.current = source;
     const ops = [...resultat.entrees, ...resultat.sorties];
     const dates = ops.map((o) => o.date).filter(Boolean).sort();
-    enregistrerImport({ orgId: orgPME.id, filename: source.fichier || "import.xlsx", fileHash: empreinte, operations: ops, periodStart: dates[0], periodEnd: dates[dates.length - 1] })
+    enregistrerImport({ orgId: orgPME.id, filename: source.fichier || "import.xlsx", fileHash: empreinte, operations: ops, periodStart: dates[0], periodEnd: dates[dates.length - 1], currency: deviseSource })
       .then((r) => setPersistEtat({ etat: r.deja ? "inchange" : "enregistre", accepted: r.accepted, duplicates: r.duplicates }))
       .catch(() => { envoiRef.current = null; setPersistEtat({ etat: "erreur" }); });
-  }, [persistance, source, impEtape, resultat, empreinte, orgPME]);
+  }, [persistance, source, impEtape, resultat, empreinte, orgPME, deviseSource]);
 
   /* ---------- connecteurs RÉELS : la lecture passe par le backend ----------
      Aucun secret dans le navigateur. La connexion ouvre le consentement
