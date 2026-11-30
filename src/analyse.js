@@ -87,6 +87,11 @@ const SYN = {
   tiers: ["client", "fournisseur", "tiers", "beneficiaire", "contrepartie", "nom du client"],
   libelle: ["libelle", "produit", "designation", "description", "article", "objet", "motif", "libelle de l'operation"],
   ref: ["cle", "reference", "ref", "piece", "n° piece", "numero", "n°", "no"],
+  // Feuilles facture/règlement : distinguer l'argent réellement mouvementé de la facturation.
+  montantRegle: ["montant regle", "montant paye", "montant encaisse", "montant du reglement", "montant reglement", "encaisse reel", "net regle"],
+  dateReglement: ["date dernier reglement", "date du dernier reglement", "date de reglement", "date reglement", "date du reglement", "date de paiement", "date paiement", "date d'encaissement", "date encaissement"],
+  soldeRestant: ["solde restant", "reste a payer", "reste du", "restant du", "reliquat", "solde du"],
+  echeance: ["date echeance", "echeance", "date d'echeance", "date limite de paiement"],
 };
 const estEnteteDate = (c) => typeof c === "string" && (SYN.date.includes(norm(c)) || norm(c).startsWith("date"));
 function construireFeuille(nom, rows) {
@@ -150,7 +155,9 @@ export function rolesAuto(feuilles) {
   feuilles.forEach((f) => { if (r[f.nom] == null) r[f.nom] = nommees ? "ignorer" : "journal"; }); // ex. une feuille par mois
   return r;
 }
-export const CHAMPS_ROLE = (role) => role === "journal" ? ["date", "entree", "sortie", "montant", "sens", "canal", "statut", "tiers", "libelle", "ref"] : ["date", "montant", "canal", "statut", "tiers", "libelle", "ref"];
+export const CHAMPS_ROLE = (role) => role === "journal"
+  ? ["date", "dateReglement", "echeance", "entree", "sortie", "montantRegle", "montant", "soldeRestant", "sens", "canal", "statut", "tiers", "libelle", "ref"]
+  : ["date", "dateReglement", "echeance", "montantRegle", "montant", "soldeRestant", "canal", "statut", "tiers", "libelle", "ref"];
 export function autoMap(colonnes, role) {
   const champs = CHAMPS_ROLE(role), m = {}, pris = new Set();
   const cols = colonnes.map((c) => [c, norm(c)]);
@@ -169,7 +176,8 @@ export function autoMap(colonnes, role) {
 export function manquants(role, map) {
   const r = [];
   if (!map.date) r.push("la date");
-  if (role === "journal" ? !map.montant && !map.entree && !map.sortie : !map.montant) r.push(role === "journal" ? "un montant (ou des colonnes entrée / sortie)" : "le montant");
+  const aMontant = map.montant || map.montantRegle || map.soldeRestant || (role === "journal" && (map.entree || map.sortie));
+  if (!aMontant) r.push(role === "journal" ? "un montant (ou des colonnes entrée / sortie)" : "le montant");
   return r;
 }
 
@@ -178,7 +186,11 @@ const LIGNE_TOTAL = /^(total|sous[- ]total|report|a nouveau|solde)/;
 const OUVERTURE = /^(solde (initial|d'ouverture|de depart|au)|report( a nouveau)?\b|a nouveau)/;
 // renvoie les opérations valides, les lignes rejetées (avec la raison) et le solde d'ouverture s'il figure en tête
 export function extraireFeuille(f, role, map) {
-  const valides = [], rejets = [], ordre = ordreDates(f.lignes.map((l) => l[map.date]));
+  const valides = [], rejets = [];
+  const ordre = ordreDates(f.lignes.map((l) => l[map.date]));
+  const ordreReg = map.dateReglement ? ordreDates(f.lignes.map((l) => l[map.dateReglement])) : ordre;
+  // Feuille facture/règlement : montant réglé (encaissé/décaissé) + reste dû (créance/dette) distincts.
+  const aReglement = !!(map.montantRegle || map.soldeRestant);
   let soldeOuverture = null;
   const rejeter = (l, raison) => rejets.push({ feuille: f.nom, ligne: l.__ligne, raison });
   // une colonne « référence » qui se répète souvent n'est pas un identifiant : on ne s'en sert pas pour les doublons
@@ -196,6 +208,40 @@ export function extraireFeuille(f, role, map) {
     if (typeof brut === "string" && LIGNE_TOTAL.test(norm(brut))) { rejeter(l, "ligne de total ou de report"); continue; }
     const date = parseDate(brut, ordre);
     if (!date) { rejeter(l, "date illisible"); continue; }
+
+    // référence (dédoublonnage de saisie) : une seule fois par ligne source
+    const ref = refUnique && l[map.ref] != null && l[map.ref] !== "" ? String(l[map.ref]) : null;
+    if (ref && vus.has(ref)) { rejeter(l, "doublon"); continue; }
+    if (ref) vus.add(ref);
+    const tiers = l[map.tiers] != null && l[map.tiers] !== "" ? String(l[map.tiers]) : "—";
+    const libelle = l[map.libelle] != null ? String(l[map.libelle]) : "";
+    const canal = normCanal(l[map.canal]);
+    const ajouter = (sens, montant, statut, d) => valides.push({ sens, date: d || date, montant: Math.round(montant), ref, canal, statut, tiers, libelle });
+
+    // ---- Mode FACTURE / RÈGLEMENT ----
+    // On sépare l'argent réellement mouvementé (montant réglé, à SA date de règlement)
+    // du reste dû (créance si vente, dette si dépense ; à l'échéance). La trésorerie
+    // et les anomalies s'appuient ainsi sur des encaissements/décaissements réels,
+    // jamais sur la date ou le montant de la facture.
+    if (aReglement) {
+      const sens = role === "ventes" ? "ENTREE" : role === "depenses" ? "SORTIE" : (map.sens ? classerSens(l[map.sens]) : null);
+      if (!sens) { rejeter(l, "type d'opération non reconnu"); continue; }
+      const piece = parseMontant(l[map.montant]);
+      const regle = map.montantRegle ? parseMontant(l[map.montantRegle]) : null;
+      let solde = map.soldeRestant ? parseMontant(l[map.soldeRestant]) : null;
+      if (solde == null && piece != null) solde = piece - (regle || 0);
+      const dReg = map.dateReglement ? parseDate(l[map.dateReglement], ordreReg) : null;
+      let pousse = false;
+      if (regle != null && regle > 0) { ajouter(sens, regle, "Payé", dReg || date); pousse = true; }       // encaissé / décaissé réel, à sa date de règlement
+      if (solde != null && solde > 0.5) { ajouter(sens, solde, "Impayé", date); pousse = true; }           // reste dû (créance / dette), rattaché au mois de la pièce
+      if (!pousse) {
+        if (piece != null && piece > 0) ajouter(sens, piece, map.statut ? normStatut(l[map.statut]) : "Payé", date);
+        else rejeter(l, "montant illisible");
+      }
+      continue;
+    }
+
+    // ---- Mode simple (comportement historique) : un montant par ligne ----
     const mvts = [];
     if (role !== "journal") {
       const m = parseMontant(l[map.montant]);
@@ -215,12 +261,7 @@ export function extraireFeuille(f, role, map) {
       if (!sens) { rejeter(l, "type d'opération non reconnu"); continue; }
       mvts.push([sens, Math.abs(m)]);
     }
-    const ref = refUnique && l[map.ref] != null && l[map.ref] !== "" ? String(l[map.ref]) : null;
-    if (ref && vus.has(ref)) { rejeter(l, "doublon"); continue; }
-    if (ref) vus.add(ref);
-    for (const [sens, montant] of mvts) {
-      valides.push({ sens, date, montant, ref, canal: normCanal(l[map.canal]), statut: map.statut ? normStatut(l[map.statut]) : "Payé", tiers: l[map.tiers] != null && l[map.tiers] !== "" ? String(l[map.tiers]) : "—", libelle: l[map.libelle] != null ? String(l[map.libelle]) : "" });
-    }
+    for (const [sens, montant] of mvts) ajouter(sens, montant, map.statut ? normStatut(l[map.statut]) : "Payé");
   }
   return { valides, rejets, soldeOuverture };
 }
@@ -425,6 +466,10 @@ export const mediane = (a) => { if (!a.length) return 0; const b = [...a].sort((
 const madNorm = (a) => { if (a.length < 2) return 0; const m = mediane(a); return 1.4826 * mediane(a.map((x) => Math.abs(x - m))); }; // écart absolu médian ramené à l'échelle d'un écart-type
 const cleTiers = (o) => norm(o.tiers && o.tiers !== "—" ? o.tiers : o.libelle || "");
 const SEVERITE_RANG = { "élevée": 0, "moyenne": 1, "faible": 2 };
+// Niveau de confiance de l'alerte → sévérité d'affichage. Permet de distinguer
+// une anomalie confirmée (ex. vrai double paiement) d'un simple signal à examiner
+// ou d'un faux positif probable (reste dû, paiement partiel/tardif, grosse vente légitime).
+const CONFIANCE_SEVERITE = { "confirmée": "élevée", "probable": "moyenne", "faible": "faible" };
 
 export function detecterAnomalies(E = [], S = []) {
   const anomalies = [];
@@ -441,11 +486,19 @@ export function detecterAnomalies(E = [], S = []) {
         const a = liste[i], b = liste[j];
         const dj = ecartJours(depuisISO(b.date), depuisISO(a.date)); // ≥ 0 (b postérieur ou égal)
         if (dj > 4) break;
+        if (a.ref && b.ref && a.ref === b.ref) continue; // même pièce source (règlement + reste dû) : pas un doublon
         if (!cleTiers(a) || cleTiers(a) !== cleTiers(b)) continue;
         if (Math.abs(a.montant - b.montant) > Math.max(1000, a.montant * 0.005)) continue;
         if (utilisees.has(sig(b))) continue;
         utilisees.add(sig(a)); utilisees.add(sig(b));
-        anomalies.push({ type: "doublon", sens, severite: sens === "SORTIE" ? "élevée" : "moyenne", date: b.date, montant: b.montant, tiers: libOp(b), ecartJours: dj, ops: [a, b] });
+        // Confiance : un vrai double paiement = deux SORTIES réglées, même tiers,
+        // montant quasi identique, à ≤1 jour, références distinctes. Sinon, à examiner
+        // (deux dépenses réglées moins serrées) ou signal faible (implique un impayé/entrée).
+        const deuxPayes = a.statut === "Payé" && b.statut === "Payé";
+        const dMont = Math.abs(a.montant - b.montant) / Math.max(a.montant, 1);
+        const confiance = sens === "SORTIE" && deuxPayes && dj <= 1 && dMont <= 0.001 ? "confirmée"
+          : sens === "SORTIE" && deuxPayes ? "probable" : "faible";
+        anomalies.push({ type: "doublon", sens, confiance, severite: CONFIANCE_SEVERITE[confiance], date: b.date, montant: b.montant, tiers: libOp(b), ecartJours: dj, ops: [a, b] });
       }
     }
 
@@ -459,7 +512,8 @@ export function detecterAnomalies(E = [], S = []) {
       for (const o of grp) {
         if (o.montant <= seuil || o.montant < med * 1.5 || utilisees.has(sig(o))) continue;
         utilisees.add(sig(o));
-        anomalies.push({ type: "inhabituel", sens, severite: "moyenne", date: o.date, montant: o.montant, tiers: libOp(o), habituel: Math.round(med), facteur: med > 0 ? o.montant / med : 0, ops: [o] });
+        const confiance = sens === "SORTIE" ? "probable" : "faible"; // grosse dépense à contrôler ; grosse vente = signal faible
+        anomalies.push({ type: "inhabituel", sens, confiance, severite: CONFIANCE_SEVERITE[confiance], date: o.date, montant: o.montant, tiers: libOp(o), habituel: Math.round(med), facteur: med > 0 ? o.montant / med : 0, ops: [o] });
       }
     }
 
@@ -470,7 +524,8 @@ export function detecterAnomalies(E = [], S = []) {
         const historique = (parTiers[cleTiers(o)] || []).length;
         if (historique >= 5 || o.montant < medGlobal * 6 || utilisees.has(sig(o))) continue;
         utilisees.add(sig(o));
-        anomalies.push({ type: "exceptionnel", sens, severite: sens === "SORTIE" ? "moyenne" : "faible", date: o.date, montant: o.montant, tiers: libOp(o), habituel: Math.round(medGlobal), facteur: o.montant / medGlobal, ops: [o] });
+        const confiance = sens === "SORTIE" ? "probable" : "faible";
+        anomalies.push({ type: "exceptionnel", sens, confiance, severite: CONFIANCE_SEVERITE[confiance], date: o.date, montant: o.montant, tiers: libOp(o), habituel: Math.round(medGlobal), facteur: o.montant / medGlobal, ops: [o] });
       }
     }
   }
@@ -478,6 +533,7 @@ export function detecterAnomalies(E = [], S = []) {
   anomalies.sort((a, b) => (SEVERITE_RANG[a.severite] - SEVERITE_RANG[b.severite]) || (b.montant - a.montant) || a.date.localeCompare(b.date));
   anomalies.forEach((a, i) => (a.id = i + 1));
   const parType = anomalies.reduce((o, a) => ((o[a.type] = (o[a.type] || 0) + 1), o), {});
-  const montantARisque = anomalies.filter((a) => a.type === "doublon" && a.sens === "SORTIE").reduce((x, a) => x + a.montant, 0);
-  return { anomalies, parType, total: anomalies.length, montantARisque, graves: anomalies.filter((a) => a.severite === "élevée").length };
+  const montantARisque = anomalies.filter((a) => a.type === "doublon" && a.sens === "SORTIE" && a.confiance === "confirmée").reduce((x, a) => x + a.montant, 0);
+  const parConfiance = anomalies.reduce((o, a) => ((o[a.confiance] = (o[a.confiance] || 0) + 1), o), {});
+  return { anomalies, parType, parConfiance, total: anomalies.length, montantARisque, graves: anomalies.filter((a) => a.confiance === "confirmée").length };
 }

@@ -1099,6 +1099,12 @@ const SEVERITE_STYLE = {
   "moyenne": { bg: "#FFFBEB", c: C.ambre, label: "À contrôler" },
   "faible": { bg: "#F5F6F4", c: C.muted, label: "Pour information" },
 };
+// Classement en 3 niveaux de confiance (distingue une anomalie avérée d'un signal à examiner ou d'un probable faux positif).
+const CONFIANCE_STYLE = {
+  "confirmée": { bg: "#FEF2F2", c: C.rouge, label: "Anomalie confirmée" },
+  "probable": { bg: "#FFFBEB", c: C.ambre, label: "À examiner" },
+  "faible": { bg: "#F5F6F4", c: C.muted, label: "Signal faible" },
+};
 const dateISOcourte = (iso) => { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y.slice(2)}`; };
 function phraseAnomalie(a, court) {
   const q = a.sens === "SORTIE" ? "paiement" : "encaissement";
@@ -1128,25 +1134,25 @@ function Anomalies({ resultat }) {
         {[["doublon", "Doublons"], ["inhabituel", "Inhabituels"], ["exceptionnel", "Exceptionnels"]].map(([t, lbl]) => (
           <Carte key={t} className="p-4"><div className="text-xs" style={{ color: C.muted }}>{lbl}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{parType[t] || 0}</div></Carte>
         ))}
-        <Carte className="p-4"><div className="text-xs" style={{ color: C.muted }}>Montant à risque (doublons)</div><div className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: montantARisque > 0 ? C.rouge : C.ink }}>{court(montantARisque)}</div></Carte>
+        <Carte className="p-4"><div className="text-xs" style={{ color: C.muted }}>Montant à risque (doublons confirmés)</div><div className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: montantARisque > 0 ? C.rouge : C.ink }}>{court(montantARisque)}</div></Carte>
       </div>
       <Carte>
         <div className="border-b px-5 py-3 text-sm font-semibold" style={{ borderColor: C.hairline }}>{anomalies.length} point{anomalies.length > 1 ? "s" : ""} à vérifier</div>
         <div className="divide-y" style={{ borderColor: C.hairline }}>
-          {anomalies.map((a) => { const meta = ANOMALIE_META[a.type], sv = SEVERITE_STYLE[a.severite]; return (
+          {anomalies.map((a) => { const meta = ANOMALIE_META[a.type], cf = CONFIANCE_STYLE[a.confiance] || SEVERITE_STYLE[a.severite]; return (
             <div key={a.id} className="flex items-start gap-3 px-5 py-4 text-sm">
-              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: sv.bg, color: sv.c }}><meta.Ic size={16} /></span>
+              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: cf.bg, color: cf.c }}><meta.Ic size={16} /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{meta.label}</span>
-                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: sv.bg, color: sv.c }}>{sv.label}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: cf.bg, color: cf.c }}>{cf.label}</span>
                 </div>
                 <div className="mt-1" style={{ color: C.muted }}>{phraseAnomalie(a, court)}</div>
               </div>
             </div>); })}
         </div>
       </Carte>
-      <p className="px-1 text-[11px]" style={{ color: C.muted }}>Analyse automatique de vos {resultat.nbValides} opérations importées (doublons, montants hors norme, opérations isolées). Ce sont des pistes de vérification, pas des certitudes : vous restez juge de chaque ligne.</p>
+      <p className="px-1 text-[11px]" style={{ color: C.muted }}>Chaque point est classé par niveau de confiance — <span style={{ color: C.rouge, fontWeight: 600 }}>Anomalie confirmée</span> (ex. double règlement avéré), <span style={{ color: C.ambre, fontWeight: 600 }}>À examiner</span> (montant ou dépense à contrôler), <span style={{ fontWeight: 600 }}>Signal faible</span> (reste dû, paiement partiel ou grosse vente légitime). Analyse automatique de vos {resultat.nbValides} opérations : des pistes de vérification, pas des certitudes — vous restez juge de chaque ligne.</p>
     </div>
   );
 }
