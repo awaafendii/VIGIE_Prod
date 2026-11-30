@@ -121,6 +121,28 @@ export async function corpsJson(req) {
   try { return brut ? JSON.parse(brut) : {}; } catch { return {}; }
 }
 
+/* ---------- rate-limit best-effort (par instance serverless) ----------
+   Limiteur à fenêtre fixe, en mémoire. NB : sur Vercel, l'état est par
+   instance tiède — c'est une première couche anti-abus, pas une garantie
+   globale (pour un quota strict, prévoir un store partagé Redis/Supabase).
+   Renvoie false + répond 429 si la limite est dépassée. */
+const _seaux = new Map(); // clé → { count, reset }
+export function limiter(req, res, { cle = "api", max = 60, fenetreMs = 60000 } = {}) {
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket?.remoteAddress || "?";
+  const k = `${cle}:${ip}`;
+  const now = Date.now();
+  let e = _seaux.get(k);
+  if (!e || now > e.reset) { e = { count: 0, reset: now + fenetreMs }; _seaux.set(k, e); }
+  e.count += 1;
+  if (_seaux.size > 5000) { for (const [kk, vv] of _seaux) if (now > vv.reset) _seaux.delete(kk); } // purge paresseuse
+  if (e.count > max) {
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil((e.reset - now) / 1000))));
+    json(res, 429, { erreur: "rate_limit", message: "Trop de requêtes. Réessayez dans un instant." });
+    return false;
+  }
+  return true;
+}
+
 // Ne garde qu'une URL de retour sur l'origine de l'application (anti open-redirect).
 export function retourSur(appOrigin, retour, fournisseur, statut = "ok") {
   let base;

@@ -25,6 +25,7 @@ import banqueLien from "./_handlers/banque_lien.js";
 import banqueTransactions from "./_handlers/banque_transactions.js";
 import banqueDiagnostic from "./_handlers/banque_diagnostic.js";
 import adminRotateKeys from "./_handlers/admin_rotate-keys.js";
+import { limiter } from "./_lib/securite.js";
 
 const ROUTES = {
   "auth/session": authSession,
@@ -65,5 +66,7 @@ export default function handler(req, res) {
     res.end(JSON.stringify({ erreur: "not_found", chemin: key }));
     return;
   }
+  // Durcissement : rate-limit best-effort sur les routes bancaires (connecteurs).
+  if (key.startsWith("banque/") && !limiter(req, res, { cle: "banque", max: 60, fenetreMs: 60000 })) return;
   return h(req, res);
 }
