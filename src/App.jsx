@@ -176,9 +176,6 @@ export default function App({ session } = {}) {
   const aujourdhui = useMemo(() => debutJour(maintenant), [jour]); // eslint-disable-line react-hooks/exhaustive-deps
   const horloge = useMemo(() => ({ maintenant, aujourdhui }), [maintenant, aujourdhui]);
   const formats = useMemo(() => formateurs(devise, deviseSource), [devise, deviseSource]);
-  // Devise mémorisée de l'organisation (relue à la connexion) : réaffiche les données
-  // restaurées dans la bonne devise, jusqu'à ce qu'un nouvel import en détecte une autre.
-  useEffect(() => { if (orgPME?.devise) { setDeviseSource(orgPME.devise); setDevise(orgPME.devise); } }, [orgPME?.id, orgPME?.devise]);
   const [notifs, setNotifs] = useState([]); // recommandations envoyées, la plus récente en premier
   const [modeles, setModeles] = useState({}); // modèles modifiés, par institution
   const [branding, setBranding] = usePersistant("vigie.branding", ORG_DEFAUT); // nom + logo, PME et institutions
@@ -192,6 +189,9 @@ export default function App({ session } = {}) {
      organisation de type PME. Sans Supabase (mode démo), session est
      absente → persistance = false → tout ce bloc reste inerte. */
   const orgPME = useMemo(() => (session?.organisations || []).find((o) => o.type === "PME") || null, [session]);
+  // Devise mémorisée de l'organisation (relue à la connexion) : réaffiche les données
+  // restaurées dans la bonne devise, jusqu'à ce qu'un nouvel import en détecte une autre.
+  useEffect(() => { if (orgPME?.devise) { setDeviseSource(orgPME.devise); setDevise(orgPME.devise); } }, [orgPME?.id, orgPME?.devise]);
   const persistance = !!(authDisponible && orgPME);
   // Compte réel (session authentifiée) vs démonstration. L'espace institution
   // bascule sur les données RÉELLES (consentements) dès qu'une org INSTITUTION existe.
