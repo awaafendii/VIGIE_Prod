@@ -4,6 +4,11 @@ dist
 *.local
 .vercel
 
+# Fichiers de données (relevés, exports Excel/CSV) — jamais dans Git
+*.xlsx
+*.xls
+*.csv
+
 # Secrets et variables d'environnement — NE JAMAIS committer
 .env
 .env.*
