@@ -27,13 +27,44 @@ function refImport(orgId, op, idx) {
 }
 
 // Transforme les transactions stockées en la forme attendue par analyse.js.
-function versFormeAnalyse(rows) {
+export function versFormeAnalyse(rows) {
   const E = [], S = [];
   for (const t of rows) {
     const op = { sens: t.dir, date: t.occurred_on, montant: Number(t.amount), canal: t.canal || "Autre", statut: t.status || "Payé", tiers: t.tiers || "—", libelle: t.libelle || "", ref: t.source_ref };
     (t.dir === "ENTREE" ? E : S).push(op);
   }
   return { E, S };
+}
+
+// Instantané partagé à l'institution : série mensuelle agrégée + prévision + référentiel des
+// six signaux. Construit à l'écriture de l'évaluation (evaluerEtHistoriser) ET à la volée pour
+// les évaluations antérieures à l'enrichissement (api/institution/pme). Ne contient que des
+// analyses agrégées — jamais de transactions brutes (scope 'transactions', non partagé).
+export function construireSnapshot(mois, der, prev) {
+  return {
+    profil: der.profil, disponible: der.disponible, joursTreso: der.joursTreso,
+    rupture: prev?.rupture || null, nbMois: mois.length,
+    signauxRef: der.signaux.map((s) => ({ nom: s.nom, poids: s.poids })),
+    mois: mois.map((m) => ({
+      cle: m.cle, score: m.score, etat: m.etat, delta: m.delta ?? null, nbOps: m.nbOps,
+      ventes: m.ventes, encaisse: m.encaisse, decaisse: m.decaisse, creances: m.creances,
+      dettes: m.dettes, net: m.net, disponible: m.disponible, joursTreso: m.joursTreso,
+      signaux: (m.signaux || []).map((s) => ({ score: s.score, neutre: !!s.neutre })),
+    })),
+    prevision: prev ? { futur: prev.futur, rupture: prev.rupture, departCle: prev.departCle, departDisponible: prev.departDisponible, nbMois: prev.nbMois } : null,
+  };
+}
+
+// Recalcule l'analyse (mois, diagnostic, prévision) à partir de lignes `transactions`, sans rien
+// persister. Renvoie null si aucune donnée exploitable.
+export async function analyserTransactions(rows) {
+  if (!rows?.length) return null;
+  const { analyserMois, diagnostiquer, prevoirTresorerie } = await import("../../src/analyse.js");
+  const { E, S } = versFormeAnalyse(rows);
+  const mois = analyserMois(E, S, 0);
+  const diag = diagnostiquer(mois);
+  if (!diag) return null;
+  return { mois, diag, prev: prevoirTresorerie(mois, []) };
 }
 
 // Enregistre un lot d'import + ses transactions. operations = sortie normalisée d'analyse.js.
@@ -114,27 +145,11 @@ export async function evaluerEtHistoriser(cli, { orgId, batchId, computedBy }) {
   const mv = await cli.from("scoring_model_versions").upsert({ version: MODELE_VERSION }, { onConflict: "version", ignoreDuplicates: false }).select("id").single();
   const modelVersionId = mv.data?.id || null;
 
-  // Série mensuelle compacte + prévision : partagées à l'institution (sous le consentement
-  // 'assessments') pour afficher analyses, graphiques, six signaux et prévisions — sans exposer
-  // les transactions brutes (qui relèvent du scope 'transactions', non partagé ici).
-  const serieMois = mois.map((m) => ({
-    cle: m.cle, score: m.score, etat: m.etat, delta: m.delta ?? null, nbOps: m.nbOps,
-    ventes: m.ventes, encaisse: m.encaisse, decaisse: m.decaisse, creances: m.creances,
-    dettes: m.dettes, net: m.net, disponible: m.disponible, joursTreso: m.joursTreso,
-    signaux: (m.signaux || []).map((s) => ({ score: s.score, neutre: !!s.neutre })),
-  }));
-  const prevision = prev ? { futur: prev.futur, rupture: prev.rupture, departCle: prev.departCle, departDisponible: prev.departDisponible, nbMois: prev.nbMois } : null;
-
   const a = await cli.from("credit_assessments").insert({
     org_id: orgId, model_version_id: modelVersionId, batch_id: batchId || null, computed_by: computedBy || null,
     period_start: mois[0]?.cle ? `${mois[0].cle}-01` : null, period_end: der?.cle ? `${der.cle}-01` : null,
     score: der.score, etat: der.etat, signals: der.signaux,
-    snapshot: {
-      profil: der.profil, disponible: der.disponible, joursTreso: der.joursTreso,
-      rupture: prev?.rupture || null, nbMois: mois.length,
-      signauxRef: der.signaux.map((s) => ({ nom: s.nom, poids: s.poids })),
-      mois: serieMois, prevision,
-    },
+    snapshot: construireSnapshot(mois, der, prev), // série mensuelle + prévision partagées à l'institution
   }).select("id, score, etat, computed_at").single();
   if (a.error) throw new Error(a.error.message);
 
