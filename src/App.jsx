@@ -218,7 +218,7 @@ export default function App({ session } = {}) {
       if (file.size > TAILLE_MAX) { setErreurImport(`« ${file.name} » dépasse 15 Mo. Exportez une période plus courte ou un fichier allégé.`); return; }
       if (!/\.(xlsx|xlsm|xls|csv|txt)$/i.test(file.name)) { setErreurImport(`Format non pris en charge pour « ${file.name} » : attendez un fichier .xlsx, .xls, .csv ou .txt.`); return; }
       const buf = await file.arrayBuffer();
-      const lu = lireClasseur(buf, file.name);
+      const lu = await lireClasseur(buf, file.name);
       const feuilles = decalerDates(lu.feuilles, options.decalerMois || 0), nomsFeuilles = lu.nomsFeuilles;
       if (!feuilles.length) { setErreurImport(`Aucune feuille exploitable dans « ${file.name} » : VIGIE cherche une ligne d'en-tête contenant une colonne de date (Date, Jour, Date opération…).`); return; }
       const aRappro = nomsFeuilles.some((n) => /rappro|relev|lettr/i.test(n));
@@ -277,7 +277,7 @@ export default function App({ session } = {}) {
       if (file.size > TAILLE_MAX) { setReleveErreur(`« ${file.name} » dépasse 15 Mo. Exportez une période plus courte.`); return; }
       if (!/\.(xlsx|xlsm|xls|csv|txt)$/i.test(file.name)) { setReleveErreur(`Format non pris en charge : attendez un fichier .xlsx, .xls, .csv ou .txt.`); return; }
       const buf = await file.arrayBuffer();
-      const lu = lireClasseur(buf, file.name);
+      const lu = await lireClasseur(buf, file.name);
       if (!lu.feuilles.length) { setReleveErreur("Aucune feuille exploitable : VIGIE cherche une colonne de date et une colonne de montant."); return; }
       const r = rolesAuto(lu.feuilles);
       const ops = lu.feuilles.flatMap((f) => {
@@ -1422,8 +1422,8 @@ function AnalyseMensuelle({ resultat, entreprise, temps: t, saisons = [], onRegl
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-semibold">Analyse mois par mois</h2><p className="mt-1 text-sm" style={{ color: C.muted }}>{entreprise} · {mois.length > 1 ? `${mois.length} mois répertoriés, de ${libelleMois(mois[0].cle)} à ${libelleMois(der.cle)}` : `1 mois répertorié (${libelleMois(der.cle)})`} · {mois.reduce((a, m) => a + m.nbOps, 0)} opérations.</p></div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => exporterAnalysePME(resultat, prevision, entreprise, "xlsx")} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold" style={{ borderColor: C.hairline, color: C.ink }}><FileDown size={14} style={{ color: C.teal }} /> Export Excel</button>
-          <button onClick={() => exporterAnalysePME(resultat, prevision, entreprise, "csv")} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold" style={{ borderColor: C.hairline, color: C.ink }}><Download size={14} style={{ color: C.teal }} /> CSV</button>
+          <button onClick={() => exporterAnalysePME(resultat, prevision, entreprise, "xlsx").catch((e) => console.error("Export Excel impossible", e))} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold" style={{ borderColor: C.hairline, color: C.ink }}><FileDown size={14} style={{ color: C.teal }} /> Export Excel</button>
+          <button onClick={() => exporterAnalysePME(resultat, prevision, entreprise, "csv").catch((e) => console.error("Export CSV impossible", e))} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold" style={{ borderColor: C.hairline, color: C.ink }}><Download size={14} style={{ color: C.teal }} /> CSV</button>
         </div>
       </div>
       <div className="rounded-2xl p-5 sm:p-6" style={{ background: st.bg, border: `1px solid ${st.bd}` }}>

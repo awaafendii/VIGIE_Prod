@@ -3,14 +3,18 @@
    Excel (.xlsx multi-feuilles) et CSV (séparateur « ; », BOM UTF-8
    pour Excel FR). Montants en nombres bruts (FCFA), dates ISO.
    ============================================================ */
-import * as XLSX from "xlsx";
 import { libelleMois } from "./analyse.js";
+
+// xlsx est volumineux : chargé à la demande (au 1er export), hors du bundle initial de l'app.
+let _xlsx = null;
+const chargerXLSX = async () => (_xlsx ||= await import("xlsx"));
 
 const horodatage = () => new Date().toISOString().slice(0, 10);
 const assainir = (s) => String(s || "vigie").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "vigie";
 
 /* ---------- primitives de téléchargement ---------- */
-export function telechargerClasseur(feuilles, nomFichier) {
+export async function telechargerClasseur(feuilles, nomFichier) {
+  const XLSX = await chargerXLSX();
   const wb = XLSX.utils.book_new();
   feuilles.forEach(({ nom, lignes }) => {
     const ws = XLSX.utils.json_to_sheet(lignes && lignes.length ? lignes : [{ "(aucune donnée)": "" }]);
@@ -18,7 +22,8 @@ export function telechargerClasseur(feuilles, nomFichier) {
   });
   XLSX.writeFile(wb, nomFichier);
 }
-export function telechargerCSV(lignes, nomFichier) {
+export async function telechargerCSV(lignes, nomFichier) {
+  const XLSX = await chargerXLSX();
   const ws = XLSX.utils.json_to_sheet(lignes && lignes.length ? lignes : [{ "(aucune donnée)": "" }]);
   const csv = XLSX.utils.sheet_to_csv(ws, { FS: ";" });
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
@@ -52,10 +57,10 @@ function lignesPrevision(prevision) {
     "Fourchette basse": f.bas, "Fourchette haute": f.haut, Saison: f.saison || "",
   }));
 }
-export function exporterAnalysePME(resultat, prevision, nomEntreprise, format = "xlsx") {
+export async function exporterAnalysePME(resultat, prevision, nomEntreprise, format = "xlsx") {
   const { mois, diag, solde } = resultat;
   const base = `vigie-${assainir(nomEntreprise)}-${horodatage()}`;
-  if (format === "csv") { telechargerCSV(lignesMois(mois), `${base}-mois.csv`); return; }
+  if (format === "csv") { await telechargerCSV(lignesMois(mois), `${base}-mois.csv`); return; }
   const synthese = [
     { Clé: "Entreprise", Valeur: nomEntreprise },
     { Clé: "Export réalisé le", Valeur: horodatage() },
@@ -72,7 +77,7 @@ export function exporterAnalysePME(resultat, prevision, nomEntreprise, format = 
     { nom: "Opérations", lignes: lignesOperations(resultat) },
   ];
   if (prevision) feuilles.push({ nom: "Prévision N+1 à N+3", lignes: lignesPrevision(prevision) });
-  telechargerClasseur(feuilles, `${base}.xlsx`);
+  await telechargerClasseur(feuilles, `${base}.xlsx`);
 }
 
 /* ---------- Institution : portefeuille et watchlist ---------- */
@@ -87,9 +92,9 @@ function lignesPortefeuille(portefeuille) {
     "Profil partagé": e.isFocus ? "oui" : "non",
   }));
 }
-export function exporterPortefeuille(portefeuille, agg, instNom, format = "xlsx") {
+export async function exporterPortefeuille(portefeuille, agg, instNom, format = "xlsx") {
   const base = `vigie-portefeuille-${assainir(instNom)}-${horodatage()}`;
-  if (format === "csv") { telechargerCSV(lignesPortefeuille(portefeuille), `${base}.csv`); return; }
+  if (format === "csv") { await telechargerCSV(lignesPortefeuille(portefeuille), `${base}.csv`); return; }
   const synthese = [
     { Indicateur: "Institution", Valeur: instNom },
     { Indicateur: "Export réalisé le", Valeur: horodatage() },
@@ -101,7 +106,7 @@ export function exporterPortefeuille(portefeuille, agg, instNom, format = "xlsx"
     { Indicateur: "Perte attendue totale (ECL)", Valeur: Math.round(agg.eclTotal) },
     { Indicateur: "Exposition sous alerte précoce", Valeur: agg.expoAlerte },
   ];
-  telechargerClasseur([
+  await telechargerClasseur([
     { nom: "Synthèse", lignes: synthese },
     { nom: "Portefeuille", lignes: lignesPortefeuille(portefeuille) },
     { nom: "Alerte précoce", lignes: lignesPortefeuille(agg.watchlist) },

@@ -9,7 +9,6 @@
    • Analyse : profil de chaque mois, six signaux, score, tendance,
      dégradation et alerte précoce.
    ============================================================ */
-import * as XLSX from "xlsx";
 
 export const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const clamp = (x) => Math.max(0, Math.min(100, Math.round(x)));
@@ -135,11 +134,14 @@ function lireCSV(texte) {
   return rows.map((r) => r.map((c) => (c.trim() === "" ? null : c.trim())));
 }
 // renvoie les feuilles exploitables (celles qui ont une colonne de date) et le nom de toutes les feuilles
-export function lireClasseur(buffer, nomFichier = "") {
+export async function lireClasseur(buffer, nomFichier = "") {
   if (/\.(csv|txt|tsv)$/i.test(nomFichier)) {
     const f = construireFeuille(nomFichier.replace(/\.[^.]+$/, ""), lireCSV(decoderTexte(buffer)));
     return { feuilles: f ? [f] : [], nomsFeuilles: [nomFichier] };
   }
+  // xlsx (volumineux) n'est chargé qu'ici, pour les fichiers Excel : hors du bundle
+  // initial de l'app (ouverture) et du bundle serverless (finance.js n'utilise que le scoring).
+  const XLSX = await import("xlsx");
   const wb = XLSX.read(buffer, { type: "array", cellDates: false });
   const feuilles = wb.SheetNames.map((nom) => construireFeuille(nom, XLSX.utils.sheet_to_json(wb.Sheets[nom], { header: 1, raw: true, defval: null, blankrows: false }))).filter(Boolean);
   return { feuilles, nomsFeuilles: wb.SheetNames };
