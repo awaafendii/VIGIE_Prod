@@ -617,8 +617,152 @@ function EspaceInstitutionReel({ org, setDeviseSource, setDevise }) {
   );
 }
 
+/* ---------- institution : vues détaillées d'une PME (santé, analyses, graphiques, prévisions) ----------
+   Toutes les données viennent du snapshot de l'évaluation officielle (série mensuelle agrégée +
+   prévision), partagé sous le consentement 'assessments'. Aucune transaction brute n'est lue ici.
+   Les montants sont formatés par useMontants (devise source = devise de la PME). */
+function ResumeSante({ snap, der, montant, court }) {
+  const p = snap.profil || {};
+  const serie = snap.mois || [];
+  const derMois = serie[serie.length - 1] || null;
+  const cle = derMois?.cle;
+  const etat = der.etat || derMois?.etat || "Sain";
+  const score = der.score ?? derMois?.score;
+  const st = ETATS_MOIS[etat] || ETATS_MOIS.Sain;
+  const pic = serie.length > 1 ? serie.reduce((a, m) => (m.score > a.score ? m : a), serie[0]) : null;
+  const phrases = [];
+  if (pic && cle && pic.cle !== cle && pic.score > score) phrases.push(`Le score est passé de ${pic.score} (${libelleMois(pic.cle, true)}) à ${score} (${libelleMois(cle, true)}).`);
+  else if (cle) phrases.push(`Score de ${score}/100 en ${libelleMois(cle, true)}.`);
+  if (snap.prevision?.rupture) phrases.push(`Au rythme actuel, la trésorerie projetée passerait sous zéro dès ${snap.prevision.rupture.label}.`);
+  else if (snap.joursTreso != null) phrases.push(`Environ ${snap.joursTreso} jours de trésorerie au dernier mois connu.`);
+  const chiffres = [["Encaissé", p.encaisse, C.vert], ["À recevoir", p.creances, C.ambre], ["Décaissé", p.decaisse, C.rouge], ["À payer", p.dettes, C.or]];
+  return (
+    <div className="rounded-2xl p-5" style={{ background: st.bg, border: `1px solid ${st.bd}` }}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-xl">
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: st.c }}>{etat === "Sain" ? <CheckCircle2 size={16} /> : <ShieldAlert size={16} />} Santé financière · {etat}</div>
+          <div className="mt-2 space-y-1 text-sm leading-relaxed" style={{ color: C.ink }}>{phrases.map((x) => <p key={x}>{x}</p>)}</div>
+        </div>
+        <div className="sm:text-right">{cle && <div className="text-[11px]" style={{ color: C.muted }}>Score de {libelleMois(cle)}</div>}<div className="font-serif text-4xl font-semibold tabular-nums" style={{ color: st.c }}>{score}</div>{derMois?.delta != null && <div className="text-xs"><Trend delta={derMois.delta} /> <span style={{ color: C.muted }}>sur un mois</span></div>}</div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {chiffres.map(([l, v, c]) => (
+          <div key={l} className="rounded-xl bg-white/70 px-3 py-2" style={{ border: `1px solid ${st.bd}` }}>
+            <div className="text-[11px]" style={{ color: C.muted }}>{l}</div>
+            <div className="mt-0.5 font-semibold tabular-nums" style={{ color: c }}>{v != null ? court(v) : "—"}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-4" style={{ color: C.muted }}>
+        <div>Taux de recouvrement : <span className="font-semibold" style={{ color: C.ink }}>{p.taux != null ? pct(p.taux) : "—"}</span></div>
+        <div>Marge : <span className="font-semibold" style={{ color: C.ink }}>{p.marge != null ? pct(p.marge) : "—"}</span></div>
+        <div>Poids charges fixes : <span className="font-semibold" style={{ color: C.ink }}>{p.poidsFixe != null ? pct(p.poidsFixe) : "—"}</span></div>
+        <div>Trésorerie dispo. : <span className="font-semibold" style={{ color: (snap.disponible ?? 0) >= 0 ? C.ink : C.rouge }}>{snap.disponible != null ? montant(snap.disponible) : "—"}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function GraphFluxScore({ serie, montant, court }) {
+  if (!serie || !serie.length) return null;
+  const donnees = serie.map((m) => ({ mois: libelleMois(m.cle), encaisse: m.encaisse, decaisse: m.decaisse, score: m.score, etat: m.etat }));
+  const Point = ({ cx, cy, payload }) => <circle cx={cx} cy={cy} r={4} fill="#fff" stroke={(ETATS_MOIS[payload.etat] || ETATS_MOIS.Sain).c} strokeWidth={2.4} />;
+  return (
+    <Carte className="p-5">
+      <div className="mb-1 text-sm font-semibold">Encaissements, décaissements et score</div>
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]" style={{ color: C.muted }}>
+        <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: C.vert }} /> encaissé</span>
+        <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-sm" style={{ background: "#F2A7A7" }} /> décaissé</span>
+        <span className="flex items-center gap-1"><span className="h-0.5 w-3" style={{ background: C.teal }} /> score (droite)</span>
+        <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed" style={{ borderColor: C.rouge }} /> seuil ({SEUIL_ALERTE})</span>
+      </div>
+      <ResponsiveContainer width="100%" height={240}>
+        <ComposedChart data={donnees} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" vertical={false} />
+          <XAxis dataKey="mois" tick={{ fontSize: 11, fill: C.ink }} axisLine={false} tickLine={false} />
+          <YAxis yAxisId="m" tickFormatter={court} tick={{ fontSize: 10, fill: C.muted }} width={60} axisLine={false} tickLine={false} />
+          <YAxis yAxisId="s" orientation="right" domain={[0, 100]} tick={{ fontSize: 10, fill: C.muted }} width={30} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(v, n) => (n === "score" ? [`${v}/100`, "Score"] : [montant(v), n === "encaisse" ? "Encaissé" : "Décaissé"])} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} cursor={{ fill: "#F5F6F4" }} />
+          <ReferenceLine yAxisId="s" y={SEUIL_ALERTE} stroke={C.rouge} strokeDasharray="4 3" />
+          <Bar yAxisId="m" dataKey="encaisse" fill={C.vert} radius={[3, 3, 0, 0]} maxBarSize={28} />
+          <Bar yAxisId="m" dataKey="decaisse" fill="#F2A7A7" radius={[3, 3, 0, 0]} maxBarSize={28} />
+          <Line yAxisId="s" type="monotone" dataKey="score" stroke={C.teal} strokeWidth={2.4} dot={<Point />} activeDot={{ r: 6 }} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </Carte>
+  );
+}
+
+function SignauxMensuels({ snap }) {
+  const ref = snap.signauxRef || [];
+  const serie = snap.mois || [];
+  if (!ref.length || !serie.length) return null;
+  return (
+    <Carte>
+      <div className="border-b px-5 py-3" style={{ borderColor: C.hairline }}><div className="text-sm font-semibold">Les six signaux, mois par mois</div><div className="text-[11px]" style={{ color: C.muted }}>Vert : 65 et plus · ocre : 45 à 64 · rouge : moins de 45 · gris : historique insuffisant</div></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-xs">
+        <thead><tr style={{ color: C.muted }}><th className="py-2 pl-5 pr-3 text-left font-semibold">Signal (poids)</th>{serie.map((m) => <th key={m.cle} className="px-1 py-2 text-center font-semibold">{libelleMois(m.cle)}</th>)}</tr></thead>
+        <tbody>{ref.map((s, j) => (
+          <tr key={s.nom} className="border-t" style={{ borderColor: C.hairline }}>
+            <td className="whitespace-nowrap py-1.5 pl-5 pr-3 font-medium">{s.nom} <span style={{ color: C.muted }}>· {pct(s.poids)}</span></td>
+            {serie.map((m) => { const x = (m.signaux || [])[j] || {}; return <td key={m.cle} className="px-1 py-1.5"><div className="rounded-md py-1 text-center font-semibold tabular-nums" title={x.neutre ? "Historique insuffisant : valeur neutre" : undefined} style={x.neutre ? { background: "#EEF0ED", color: C.muted } : { background: couleurSignal(x.score) + "1F", color: couleurSignal(x.score) }}>{x.neutre ? "n.d." : x.score}</div></td>; })}
+          </tr>))}</tbody>
+      </table></div>
+    </Carte>
+  );
+}
+
+function PrevisionInstitution({ snap, montant, court }) {
+  const prevision = snap.prevision;
+  if (!prevision || !prevision.futur?.length) return null;
+  const serie = snap.mois || [];
+  const histo = serie.slice(-3).map((m) => ({ label: libelleMois(m.cle), disponible: m.disponible }));
+  const data = [...histo, ...prevision.futur.map((f) => ({ label: f.label, disponible: f.disponible, range: [f.bas, f.haut] }))];
+  const borne = histo.length ? histo[histo.length - 1].label : null;
+  const derF = prevision.futur[prevision.futur.length - 1];
+  const fiable = (prevision.nbMois || 0) >= 3;
+  return (
+    <Carte className="p-5">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold"><LineChart size={16} style={{ color: C.teal }} /> Prévision de trésorerie · N+1 → N+3</div>
+        <span className="text-[11px]" style={{ color: C.muted }}>3 mois après {libelleMois(prevision.departCle)}</span>
+      </div>
+      <div className="mb-3 text-[11px] leading-relaxed" style={{ color: C.muted }}>Tendance des encaissements et décaissements récents, prolongée mois par mois et corrigée des saisons déclarées par la PME. La zone claire est la fourchette probable (l'incertitude grandit avec l'horizon).</div>
+      {!fiable && <div className="mb-3 rounded-lg p-2.5 text-[11px]" style={{ background: "#FFFBEB", color: C.ambre }}>Prévision établie sur {pluriel(prevision.nbMois || 0, "mois")} d'historique seulement : elle se précisera avec davantage de mois.</div>}
+      <ResponsiveContainer width="100%" height={220}>
+        <ComposedChart data={data} margin={{ left: 0, right: 8, top: 6, bottom: 0 }}>
+          <defs><linearGradient id="gprevInst" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.teal} stopOpacity={0.2} /><stop offset="100%" stopColor={C.teal} stopOpacity={0.04} /></linearGradient></defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="#EEF0ED" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.ink }} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={court} tick={{ fontSize: 10, fill: C.muted }} width={60} axisLine={false} tickLine={false} />
+          <Tooltip formatter={(v, n) => (n === "range" ? null : [montant(v), "Trésorerie projetée"])} contentStyle={{ borderRadius: 8, border: `1px solid ${C.hairline}`, fontSize: 12 }} />
+          <ReferenceLine y={0} stroke={C.rouge} strokeDasharray="4 3" />
+          {borne && <ReferenceLine x={borne} stroke={C.muted} strokeDasharray="3 3" label={{ value: "dernier mois connu", position: "insideTopRight", fontSize: 10, fill: C.muted }} />}
+          <Area dataKey="range" name="range" stroke="none" fill="url(#gprevInst)" connectNulls={false} legendType="none" isAnimationActive={false} />
+          <Line type="monotone" dataKey="disponible" name="Trésorerie projetée" stroke={C.teal} strokeWidth={2.4} dot={{ r: 3, fill: C.teal }} />
+        </ComposedChart>
+      </ResponsiveContainer>
+      {prevision.rupture
+        ? <div className="mt-3 flex items-start gap-2 rounded-lg p-3 text-sm" style={{ background: "#FEF2F2", border: "1px solid #FECACA" }}><AlertTriangle size={16} className="mt-0.5 shrink-0" style={{ color: C.rouge }} /><span>Au rythme actuel, la trésorerie projetée passerait sous zéro dès <span className="font-semibold">{prevision.rupture.label}</span> ({montant(prevision.rupture.disponible)}). C'est un sujet à aborder avec la PME.</span></div>
+        : <div className="mt-3 text-sm" style={{ color: C.muted }}>Trésorerie projetée fin {derF.label} : <span className="font-semibold" style={{ color: derF.disponible >= 0 ? C.teal : C.rouge }}>{montant(derF.disponible)}</span> · fourchette probable {court(derF.bas)} à {court(derF.haut)}.</div>}
+      <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
+        <thead><tr className="text-left text-[11px]" style={{ color: C.muted }}>{["Horizon", "Mois", "Encaissements", "Décaissements", "Solde", "Trésorerie projetée"].map((h, i) => <th key={h} className={"px-3 py-2 font-semibold " + (i === 0 ? "pl-0" : "") + (i >= 2 ? " text-right" : "")}>{h}</th>)}</tr></thead>
+        <tbody>{prevision.futur.map((f) => (
+          <tr key={f.cle} className="border-t" style={{ borderColor: C.hairline }}>
+            <td className="py-2.5 pr-3 font-semibold" style={{ color: C.teal }}>{f.horizon}</td>
+            <td className="px-3 whitespace-nowrap">{f.label}</td>
+            <td className="px-3 text-right tabular-nums" style={{ color: C.vert }}>{court(f.encaisse)}</td>
+            <td className="px-3 text-right tabular-nums" style={{ color: C.rouge }}>{court(f.decaisse)}</td>
+            <td className="px-3 text-right tabular-nums" style={{ color: f.net >= 0 ? C.ink : C.rouge }}>{f.net > 0 ? "+" : ""}{court(f.net)}</td>
+            <td className="px-3 text-right tabular-nums font-semibold" style={{ color: f.disponible >= 0 ? C.ink : C.rouge }}>{court(f.disponible)}</td>
+          </tr>))}</tbody>
+      </table></div>
+    </Carte>
+  );
+}
+
 function FichePmeReelle({ institutionId, pme, onBack }) {
-  const { montant } = useMontants(); // formate dans la devise d'affichage, convertie depuis la devise de la PME (devise source = pme.devise)
+  const { montant, court } = useMontants(); // formate dans la devise d'affichage, convertie depuis la devise de la PME (devise source = pme.devise)
   const [data, setData] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [alertes, setAlertes] = useState([]);
@@ -634,6 +778,7 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
   const evals = data?.evaluations || [];
   const dernier = evals[0] || pme.evaluation || null;
   const snap = dernier?.snapshot || {};
+  const detaille = Array.isArray(snap.mois) && snap.mois.length > 0; // évaluation enrichie : série mensuelle + prévision partagées
 
   return (
     <div>
@@ -655,7 +800,16 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
         </div>
       )}
 
-      {dernier && (
+      {dernier && detaille && (
+        <div className="mt-5 space-y-5">
+          <ResumeSante snap={snap} der={dernier} montant={montant} court={court} />
+          <GraphFluxScore serie={snap.mois} montant={montant} court={court} />
+          <SignauxMensuels snap={snap} />
+          <PrevisionInstitution snap={snap} montant={montant} court={court} />
+        </div>
+      )}
+
+      {dernier && !detaille && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Stat libelle="Score" valeur={`${dernier.score ?? "—"} /100`} />
           <Stat libelle="Trésorerie disponible" valeur={snap.disponible != null ? montant(snap.disponible) : "—"} />
@@ -687,16 +841,17 @@ function FichePmeReelle({ institutionId, pme, onBack }) {
         </div>
       )}
 
-      {(data?.indicateurs || []).length > 0 && (
+      {!detaille && (data?.indicateurs || []).length > 0 && (
         <div className="mt-6">
           <div className="mb-2 text-sm font-bold" style={{ color: C.ink }}>Signaux du dernier diagnostic</div>
           <div className="grid gap-2 sm:grid-cols-2">
             {data.indicateurs.map((s, i) => (
               <div key={i} className="flex items-center justify-between rounded-lg border bg-white px-3 py-2 text-sm" style={{ borderColor: C.hairline }}>
-                <span style={{ color: C.muted }}>{s.name}</span><span className="font-semibold" style={{ color: C.ink }}>{s.value}</span>
+                <span style={{ color: C.muted }}>{s.name}</span><span className="font-semibold tabular-nums" style={{ color: couleurSignal(s.value) }}>{s.value}</span>
               </div>
             ))}
           </div>
+          <p className="mt-3 text-[11px]" style={{ color: C.muted }}>Analyses détaillées, graphiques et prévisions disponibles dès que la PME aura recalculé son évaluation (nouvel import).</p>
         </div>
       )}
 
